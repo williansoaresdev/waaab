@@ -1,6 +1,6 @@
-# Waaab
+![Logo do Waaab: um robô maestro regendo quatro robôs menores](assets/logo_full.png)
 
-![Logo do Waaab: um robô maestro regendo quatro robôs menores](public/logo.png)
+# Waaab
 
 Waaab (Will - Agents as a bot): um escritório em pixel-art que mostra, em tempo real, o trabalho do Claude
 Code e de seus sub-agentes. Cada agente é um bot que anda até a estação correspondente ao que está
