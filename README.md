@@ -1,6 +1,8 @@
-# waaab (Agent Office)
+# Waaab
 
-Will-Agents-As-A-Bot: um escritório em pixel-art que mostra, em tempo real, o trabalho do Claude
+![Logo do Waaab: um robô maestro regendo quatro robôs menores](public/logo.png)
+
+Waaab (Will - Agents as a bot): um escritório em pixel-art que mostra, em tempo real, o trabalho do Claude
 Code e de seus sub-agentes. Cada agente é um bot que anda até a estação correspondente ao que está
 fazendo. Os dados vêm só dos hooks do Claude Code, e tudo roda na sua própria máquina.
 
@@ -20,7 +22,7 @@ ferramenta" ou "um sub-agente começou".
 3. O servidor transforma os dados em uma frase curta e a transmite para a página.
 4. A página move o bot e mostra a frase em um balão.
 
-O agente principal é o **Maestro**, de coroa, na mesa central. Os sub-agentes entram pela porta
+O agente principal é o **Maestro**, de smoking e batuta, no palco central. Os sub-agentes entram pela porta
 quando começam uma tarefa e vão embora quando terminam. As estações são:
 
 | Estação | O que o agente está fazendo | Ferramentas do Claude Code |
@@ -31,7 +33,8 @@ quando começam uma tarefa e vão embora quando terminam. As estações são:
 | 🌐 Janela | Consultando a internet | `WebFetch`, `WebSearch` |
 | 📋 Tarefas | Organizando tarefas ou delegando | `TodoWrite`, `TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`, `Agent`, `Task` |
 
-Um `!` piscando sobre o bot indica que o Claude Code está esperando você. Na página, também é
+Enquanto um bot trabalha, a tela do rosto mostra o ícone da estação, e pulsos de luz correm da estação
+até o Maestro. Um `!` piscando sobre o bot indica que o Claude Code está esperando você. Na página, também é
 possível escolher a sessão, pausar a animação e limpar a tela.
 
 ## Configurar em uma nova máquina
@@ -154,7 +157,7 @@ o novo item à lista dele.
 
 ### 6. Confira se funcionou
 
-1. Ligue o Agent Office com dois cliques em `iniciar.bat`.
+1. Ligue o Waaab com dois cliques em `iniciar.bat`.
 2. Abra uma **nova** sessão do Claude Code. No terminal, o comando `/hooks` lista os hooks ativos.
 3. Peça algo simples, como "leia o README deste projeto". O Maestro deve mostrar um balão na página.
 
@@ -167,7 +170,7 @@ Dê dois cliques em `iniciar.bat`. Ele verifica se o Node.js está instalado, li
 <http://localhost:4777> no navegador. A janela preta é o servidor: deixe-a aberta enquanto quiser
 acompanhar e feche-a para desligar.
 
-Se o Agent Office já estiver ligado, a nova janela avisa que a porta 4777 está em uso e não abre o
+Se o Waaab já estiver ligado, a nova janela avisa que a porta 4777 está em uso e não abre o
 navegador. Feche essa janela e acesse o endereço acima.
 
 Para fazer o mesmo pelo terminal, em qualquer sistema, rode na pasta do projeto:
@@ -196,7 +199,7 @@ da página.
 | Problema | O que fazer |
 | --- | --- |
 | "O Node.js nao foi encontrado" | Instale o Node.js e abra o `iniciar.bat` de novo. |
-| "a porta 4777 já está em uso" | O Agent Office provavelmente já está ligado: acesse <http://localhost:4777>. Se outro programa usa a porta, veja [Trocar a porta](#trocar-a-porta). |
+| "a porta 4777 já está em uso" | O Waaab provavelmente já está ligado: acesse <http://localhost:4777>. Se outro programa usa a porta, veja [Trocar a porta](#trocar-a-porta). |
 | A página diz "Nenhum evento ainda" | Rode `node simulate.js`. Se a simulação aparecer, o problema está nos hooks: confira o caminho e abra uma nova sessão do Claude Code. |
 | Só aparece o Maestro | É o normal enquanto o Claude Code não delega trabalho. Se ele delegou, confira se os eventos `SubagentStart` e `SubagentStop` foram instalados e qual sessão está selecionada no topo da página. |
 | Eventos duplicados | Os hooks estão instalados em dois lugares, com entradas diferentes. Remova-os de um deles. |
@@ -217,7 +220,7 @@ programas abertos a partir daí recebem o novo valor. A página passa a ser <htt
 - **Sem percentual de conclusão:** os hooks não informam esse dado.
 - **Autoria dos eventos:** o que chega sem `agent_id` é atribuído ao Maestro. Isso inclui pedidos
   de permissão, mesmo quando podem ter vindo de um sub-agente.
-- **Maestro na mesa:** ele não anda. A estação que ele está usando fica com uma moldura amarela.
+- **Maestro na mesa:** ele não anda. A estação que ele está usando se acende.
 - **Ferramentas sem estação**, como as de conectores, são usadas no lugar do próprio bot.
 - **Permissão negada:** o Claude Code não avisa o fim da ferramenta. O bot pode continuar
   "trabalhando" até o agente terminar.
@@ -254,6 +257,7 @@ das listas redistribui as skins ou as cores.
 | `src/normalizer.js` | Converte os payloads em eventos simples |
 | `src/summary.js`, `src/redact.js` | Escrevem os textos dos balões e escondem segredos |
 | `public/index.html` | A página: cenário, bots, balões e painel |
+| `public/*.png`, `public/favicon.ico` | Versões reduzidas de `assets/logo_full.png`, o logo original |
 | `simulate.js` | Sessão fictícia para testes |
 | `tools/record-payload.mjs` | Grava os dados brutos dos hooks, para estudo |
 | `docs/hook-payloads.md` | Exemplos de payloads reais e o que aprendemos com eles |

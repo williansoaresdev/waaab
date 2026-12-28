@@ -54,6 +54,18 @@ test('recusa entradas inválidas sem cair', async (t) => {
   assert.equal((await post(url, prompt('s'))).status, 204);
 });
 
+test('serve a página e as imagens, e nada além disso', async (t) => {
+  const url = await start(t);
+  for (const [path, type] of [['/', 'text/html'], ['/logo.png', 'image/png'], ['/wordmark.png', 'image/png'], ['/favicon.ico', 'image/x-icon']]) {
+    const response = await fetch(url + path);
+    assert.equal(response.status, 200, path);
+    assert.ok(response.headers.get('content-type').startsWith(type), path);
+  }
+  for (const path of ['/server.js', '/..%2fserver.js', '/constructor']) {
+    assert.equal((await fetch(url + path)).status, 404, path);
+  }
+});
+
 test('só atende endereços locais', async (t) => {
   const url = await start(t);
   const status = await new Promise((resolve) => {

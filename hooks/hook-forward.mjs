@@ -1,4 +1,4 @@
-// Hook do Claude Code: repassa o evento recebido pelo stdin ao servidor do Agent Office.
+// Hook do Claude Code: repassa o evento recebido pelo stdin ao servidor do Waaab.
 //
 // Regra principal: este script nunca pode atrapalhar o Claude Code. Por isso ele
 //   - não escreve nada na saída (o Claude Code interpreta o stdout de alguns hooks);

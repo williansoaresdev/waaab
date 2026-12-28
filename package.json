@@ -1,7 +1,7 @@
 {
   "name": "waaab",
   "version": "0.1.0",
-  "description": "Agent Office: visualizador pixel-art dos agentes do Claude Code",
+  "description": "Waaab: visualizador pixel-art dos agentes do Claude Code",
   "private": true,
   "type": "module",
   "license": "MPL-2.0",

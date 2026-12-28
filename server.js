@@ -1,8 +1,8 @@
-// Servidor do Agent Office: recebe os eventos dos hooks e os transmite para a página.
+// Servidor do Waaab: recebe os eventos dos hooks e os transmite para a página.
 //
 //   POST /event   payload de um hook (enviado por hooks/hook-forward.mjs)
 //   GET  /events  fluxo SSE: primeiro um "snapshot" com o histórico, depois cada evento novo
-//   GET  /        a página
+//   GET  /        a página e suas imagens
 
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -17,7 +17,15 @@ const DEFAULT_PORT = 4777;
 const MAX_EVENTS = 500;
 const MAX_BODY_BYTES = 20 * 1024 * 1024; // payloads podem trazer arquivos inteiros
 const HEARTBEAT_MS = 15_000;
-const PAGE = join(import.meta.dirname, 'public', 'index.html');
+const PUBLIC_DIR = join(import.meta.dirname, 'public');
+
+// Só estes arquivos são servidos.
+const PUBLIC_FILES = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/logo.png': ['logo.png', 'image/png'],
+  '/wordmark.png': ['wordmark.png', 'image/png'],
+  '/favicon.ico': ['favicon.ico', 'image/x-icon'],
+};
 
 export function createOfficeServer() {
   const normalize = createNormalizer();
@@ -54,10 +62,10 @@ export function createOfficeServer() {
     res.on('close', () => clients.delete(res));
   }
 
-  async function sendPage(res) {
-    const html = await readFile(PAGE);
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(html);
+  async function sendFile(res, [name, contentType]) {
+    const content = await readFile(join(PUBLIC_DIR, name));
+    res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-store' });
+    res.end(content);
   }
 
   const server = createServer(async (req, res) => {
@@ -68,7 +76,9 @@ export function createOfficeServer() {
       const route = `${req.method} ${pathname}`;
       if (route === 'POST /event') return await receiveEvent(req, res);
       if (route === 'GET /events') return openStream(res);
-      if (route === 'GET /') return await sendPage(res);
+      if (req.method === 'GET' && Object.hasOwn(PUBLIC_FILES, pathname)) {
+        return await sendFile(res, PUBLIC_FILES[pathname]);
+      }
       reply(res, 404);
     } catch (error) {
       console.error('Erro ao atender uma requisição:', error.message);
@@ -124,13 +134,13 @@ if (isMainFile) {
   const server = createOfficeServer();
   server.on('error', (error) => {
     const reason = error.code === 'EADDRINUSE'
-      ? `a porta ${port} já está em uso. Talvez o Agent Office já esteja ligado: ${url}`
+      ? `a porta ${port} já está em uso. Talvez o Waaab já esteja ligado: ${url}`
       : error.message;
     console.error(`Não foi possível iniciar: ${reason}`);
     process.exit(1);
   });
   server.listen(port, HOST, () => {
-    console.log(`Agent Office aberto em ${url}`);
+    console.log(`Waaab aberto em ${url}`);
     if (shouldOpen) openBrowser(url);
   });
 }

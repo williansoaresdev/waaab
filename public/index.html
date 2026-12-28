@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Office</title>
-<link rel="icon" href="data:,">
+<title>Waaab</title>
+<link rel="icon" href="/favicon.ico">
 <style>
   :root {
     color-scheme: dark;
-    --bg: #17161f;
-    --surface: #211f2d;
-    --line: #37344a;
-    --text: #ece8f5;
-    --muted: #a49fb8;
-    --accent: #ffc857;
-    --ok: #7bd88f;
-    --bad: #ff7b72;
+    --bg: #05050f;
+    --surface: #0d0e22;
+    --line: #282b5c;
+    --text: #eeedff;
+    --muted: #a3a6d4;
+    --accent: #29e7ff;
+    --ok: #3dffb5;
+    --warn: #ffcb3d;
+    --bad: #ff8a80;
     font: 14px/1.4 ui-monospace, Consolas, Menlo, monospace;
   }
   * { box-sizing: border-box; }
@@ -36,7 +37,9 @@
     padding: 10px 16px;
     border-bottom: 2px solid var(--line);
   }
-  h1 { margin: 0 auto 0 0; font-size: 18px; }
+  h1 { margin: 0; line-height: 0; }
+  h1 img { mix-blend-mode: lighten; } /* funde o fundo preto do logo com o da página */
+  header p { margin: 0 auto 0 0; color: var(--muted); }
   h2 { margin: 0; padding: 12px 16px 6px; font-size: 13px; color: var(--muted); }
   button, select {
     font: inherit;
@@ -68,7 +71,7 @@
   #agents button {
     width: 100%;
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) auto;
+    grid-template-columns: 51px minmax(0, 1fr) auto;
     gap: 0 10px;
     align-items: center;
     padding: 6px 8px;
@@ -77,16 +80,16 @@
   }
   #agents button:hover { border-color: var(--line); }
   #agents button[aria-pressed="true"] { border-color: var(--accent); }
-  #agents canvas { width: 32px; height: 44px; }
+  #agents canvas { width: 51px; height: 38px; }
   #agents small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #agents .state { font-size: 12px; color: var(--muted); }
-  #agents .state[data-state="esperando"] { color: var(--accent); }
+  #agents .state[data-state="esperando"] { color: var(--warn); }
   #agents .state[data-state="trabalhando"] { color: var(--ok); }
   #log li { padding: 5px 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
   #log li:first-child { border-top: 0; }
   #log small { color: var(--muted); }
   #log .tool_error { color: var(--bad); }
-  #log .notification { color: var(--accent); }
+  #log .notification { color: var(--warn); }
 
   @media (max-width: 860px) {
     body { height: auto; grid-template: auto auto auto / minmax(0, 1fr); }
@@ -97,7 +100,8 @@
 </head>
 <body>
 <header>
-  <h1>Agent Office</h1>
+  <h1><img src="/wordmark.png" width="156" height="36" alt="Waaab"></h1>
+  <p>Will · Agents as a bot</p>
   <span id="status" role="status">Conectando</span>
   <select id="session" aria-label="Sessão"></select>
   <button id="pause" type="button">Pausar</button>
@@ -125,14 +129,14 @@
 
 // ───────────────────────── 1. Configuração ─────────────────────────
 
-const TILE = 16;
+const TILE = 24;
 const COLS = 24;
 const ROWS = 15;
 const WORLD_W = COLS * TILE;
 const WORLD_H = ROWS * TILE;
 
 const MAESTRO_ID = 'maestro';
-const WALK_SPEED = 100;            // pixels por segundo
+const WALK_SPEED = 150;            // pixels por segundo
 const MIN_VISIT = 1.4;             // segundos na estação, mesmo se a ferramenta for instantânea
 const BUBBLE_LIFE = 4;             // segundos
 const MAX_BUBBLES_PER_BOT = 2;
@@ -162,21 +166,22 @@ const SKINS = [
   { head: 'tv',     antenna: 'none',   accessory: 'scarf' },
 ];
 
-// Cor do corpo, sombra e detalhe.
+// Cada cor tem três tons (luz, base e sombra) e o brilho do rosto e do anel no chão.
+// detail é a cor dos acessórios.
 const PALETTES = [
-  { body: '#5aa9e6', shade: '#2f6f9f', accent: '#ffd166' },
-  { body: '#ef6f6c', shade: '#a63d40', accent: '#fff1c1' },
-  { body: '#7bc86c', shade: '#3f8040', accent: '#f25f5c' },
-  { body: '#b58cf0', shade: '#7150a8', accent: '#8ef0d0' },
-  { body: '#f29e4c', shade: '#ac621f', accent: '#3a86c8' },
-  { body: '#55c9bd', shade: '#26827a', accent: '#ff8fab' },
-  { body: '#f08cc0', shade: '#a84f7f', accent: '#5b4b8a' },
-  { body: '#c3cad6', shade: '#7b8496', accent: '#e4572e' },
+  { light: '#8dffd0', base: '#1fd991', shade: '#0c8a63', glow: '#3dffb5', detail: '#ff5f8f' }, // verde
+  { light: '#ffe58a', base: '#ffb520', shade: '#b86a08', glow: '#ffcb3d', detail: '#4a5bff' }, // âmbar
+  { light: '#94dcff', base: '#2a9dff', shade: '#1257b8', glow: '#4fc3ff', detail: '#ffb520' }, // azul
+  { light: '#dfa6ff', base: '#a34dff', shade: '#5f1fb3', glow: '#c583ff', detail: '#3dffb5' }, // violeta
+  { light: '#ffb3cf', base: '#ff5f97', shade: '#ab2a60', glow: '#ff8db5', detail: '#ffe08a' }, // rosa
+  { light: '#ffb59c', base: '#ff6a45', shade: '#aa3218', glow: '#ff9170', detail: '#7be3ff' }, // coral
+  { light: '#a5fbff', base: '#22d3e6', shade: '#0f7f95', glow: '#5ff2ff', detail: '#c583ff' }, // ciano
+  { light: '#e2ff9c', base: '#a5dd35', shade: '#5d8712', glow: '#ccff62', detail: '#ff6a45' }, // limão
 ];
 
 const MAESTRO_LOOK = {
-  skin: { head: 'square', antenna: 'none', accessory: 'crown' },
-  palette: { body: '#f4d35e', shade: '#b08a1e', accent: '#d1495b' },
+  skin: { head: 'square', antenna: 'handle', accessory: 'tuxedo' },
+  palette: { light: '#4a4d8c', base: '#2a2c5a', shade: '#171834', glow: '#29e7ff', detail: '#a34dff' },
 };
 
 const BOT_NAMES = [
@@ -184,12 +189,29 @@ const BOT_NAMES = [
   'Farol', 'Zunido', 'Cobre', 'Quark', 'Fusível', 'Tico', 'Nimbus', 'Lata',
 ];
 
-const OUTLINE = '#1c1826';
-const VISOR = '#20283a';
-const EYE = '#9ff5ff';
+const INK = '#05050f';                                                // contorno
+const SHELL = { light: '#ffffff', base: '#e6e3fb', shade: '#a5a0d8' }; // casco claro
+const DARK = { light: '#3a3d6e', base: '#23254a', shade: '#14152e' };  // pernas e peças
+const SCREEN = '#080a1e';
 
-const SPRITE_W = 16;
-const SPRITE_H = 22;
+const SPRITE_W = 34;
+const SPRITE_H = 44;
+const SPRITE_FEET = 42; // linha do sprite que toca o chão
+
+// Desenhos feitos ponto a ponto: "#" acende, "." fica apagado.
+const GLYPHS = {
+  eyes:      ['.##....##.', '.##....##.', '.##....##.', '.##....##.'],
+  blink:     ['..........', '..........', '.##....##.', '..........'],
+  happy:     ['.##....##.', '#..#..#..#', '#..#..#..#'],
+  sleep:     ['..........', '####..####', '..........'],
+  alert:     ['##', '##', '##', '##', '..', '##'],
+  workbench: ['..#...#.#..', '.#....#..#.', '#....#....#', '.#...#...#.', '..#.#...#..'],
+  library:   ['.###....', '#...#...', '#...#...', '#...#...', '.####...', '.....#..', '......#.'],
+  web:       ['..###..', '.#.#.#.', '#..#..#', '#######', '#..#..#', '.#.#.#.', '..###..'],
+  terminal:  ['#.......', '.#......', '..#.....', '.#......', '#...####'],
+  tasks:     ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##'],
+  gear:      ['..#.#..', '.#####.', '##...##', '.#...#.', '##...##', '.#####.', '..#.#..'],
+};
 
 // FNV-1a: o mesmo id sempre produz o mesmo número, e portanto o mesmo bot.
 function hash(text) {
@@ -210,170 +232,365 @@ function identityOf(agentId) {
   };
 }
 
+// ── Ferramentas de pintura ──
+
+function createLayer(width, height) {
+  const layer = document.createElement('canvas');
+  layer.width = width;
+  layer.height = height;
+  return [layer, layer.getContext('2d', { willReadFrequently: true })];
+}
+
+// Devolve px(cor, x, y, largura, altura), o "pincel" usado em todos os desenhos.
+function painter(target) {
+  return (color, x, y, w = 1, h = 1) => {
+    target.fillStyle = color;
+    target.fillRect(x, y, w, h);
+  };
+}
+
+function rounded(px, color, x, y, w, h, radius) {
+  for (let row = 0; row < h; row++) {
+    const edge = Math.min(row, h - 1 - row);
+    const inset = edge < radius
+      ? radius - Math.round(Math.sqrt(radius ** 2 - (radius - edge - 0.5) ** 2))
+      : 0;
+    px(color, x + inset, y + row, w - inset * 2, 1);
+  }
+}
+
+// Peça com volume: luz vindo de cima e da esquerda, sombra embaixo e à direita.
+function solid(px, { light, base, shade }, x, y, w, h, radius = 2) {
+  rounded(px, shade, x, y, w, h, radius);
+  rounded(px, base, x, y, w - 1, h - 2, radius);
+  px(light, x + radius, y, w - radius * 2 - 1, 1);
+  px(light, x, y + radius, 1, Math.max(1, h - radius * 2 - 2));
+}
+
+function glyph(px, name, color, centerX, centerY) {
+  const rows = GLYPHS[name];
+  const left = Math.round(centerX - rows[0].length / 2);
+  const top = Math.round(centerY - rows.length / 2);
+  rows.forEach((row, y) => [...row].forEach((dot, x) => {
+    if (dot === '#') px(color, left + x, top + y);
+  }));
+}
+
+// Contorna tudo o que já foi pintado, para a figura se destacar de qualquer fundo.
+function outline(target, width, height, color) {
+  const { data } = target.getImageData(0, 0, width, height);
+  const isPainted = (x, y) => x >= 0 && y >= 0 && x < width && y < height && data[(y * width + x) * 4 + 3] > 0;
+  target.fillStyle = color;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (isPainted(x, y)) continue;
+      if (isPainted(x - 1, y) || isPainted(x + 1, y) || isPainted(x, y - 1) || isPainted(x, y + 1)) target.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+// ── Bots ──
+
 const spriteCache = new Map();
 
 // facing: down | up | right (a esquerda é a direita espelhada).
-// pose: stand | walk0..walk3 | work0 | work1 | wave0 | wave1
-function getSprite(identity, facing, pose) {
+// pose:   stand | walk0..walk3 | work0 | work1 | wave0 | wave1
+// face:   um dos nomes de GLYPHS, mostrado na tela do rosto
+function getSprite(identity, facing, pose, face) {
   const { skin, palette } = identity;
-  const key = [skin.head, skin.antenna, skin.accessory, palette.body, facing, pose].join();
+  const key = [skin.head, skin.antenna, skin.accessory, palette.base, facing, pose, face].join();
   if (!spriteCache.has(key)) {
-    const canvas = document.createElement('canvas');
-    canvas.width = SPRITE_W;
-    canvas.height = SPRITE_H;
-    paintBot(canvas.getContext('2d'), skin, palette, facing, pose);
-    spriteCache.set(key, canvas);
+    const [layer, target] = createLayer(SPRITE_W, SPRITE_H);
+    paintBot(painter(target), { skin, palette, facing, pose, face });
+    outline(target, SPRITE_W, SPRITE_H, INK);
+    if (skin.accessory === 'tuxedo') outline(target, SPRITE_W, SPRITE_H, '#1f5bff'); // néon do logo
+    spriteCache.set(key, layer);
   }
   return spriteCache.get(key);
 }
 
-function painter(ctx) {
-  return (color, x, y, w = 1, h = 1) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
+function paintBot(px, look) {
+  const isMaestro = look.skin.accessory === 'tuxedo';
+  const bob = ['walk1', 'walk3', 'work1'].includes(look.pose) ? 1 : 0; // o corpo balança 1 pixel
+  const lowered = (color, x, y, w, h) => px(color, x, y + bob, w, h);
+
+  paintLegs(px, look);
+  if (look.skin.accessory === 'backpack' && look.facing !== 'up') paintBackpack(lowered, look);
+  if (look.facing === 'right') paintArms(lowered, look, 'far');
+  paintBody(lowered, look);
+  if (isMaestro) paintTuxedo(lowered, look);
+  paintAntenna(lowered, look);
+  paintHead(lowered, look);
+  if (!isMaestro) paintAccessory(lowered, look);
+  paintArms(lowered, look, 'near');
+}
+
+function paintLegs(px, { palette, facing, pose }) {
+  const lift = { walk1: [3, 0], walk3: [0, 3] }[pose] ?? [0, 0];
+  const stride = { walk1: 2, walk3: -2 }[pose] ?? 0;
+  const legs = facing === 'right'
+    ? [[13 - stride, lift[1]], [15 + stride, lift[0]]]
+    : [[11, lift[0]], [18, lift[1]]];
+  for (const [x, up] of legs) {
+    solid(px, DARK, x, 33 - up, 5, 6, 1);
+    solid(px, palette, x - 1, 38 - up, facing === 'right' ? 8 : 7, 4, 1);
+  }
+}
+
+function paintBody(px, { palette, facing }) {
+  if (facing === 'right') {
+    solid(px, palette, 11, 23, 12, 12, 3);
+    solid(px, SHELL, 18, 25, 4, 6, 1);
+    px(palette.glow, 20, 27, 1, 2);
+  } else {
+    solid(px, palette, 9, 23, 16, 12, 3);
+    if (facing === 'up') {
+      solid(px, DARK, 12, 25, 10, 7, 1);
+      for (const y of [27, 29]) px(palette.shade, 14, y, 6, 1);
+    } else {
+      solid(px, SHELL, 12, 25, 10, 7, 2);
+      px(palette.glow, 14, 28, 2, 2);
+      px(SHELL.shade, 18, 27, 2, 1);
+      px(SHELL.shade, 18, 29, 2, 1);
+    }
+  }
+  px(DARK.base, facing === 'right' ? 12 : 10, 33, facing === 'right' ? 10 : 14, 1);
+}
+
+// Smoking do maestro, por cima do corpo.
+function paintTuxedo(px, { palette, facing }) {
+  if (facing !== 'down') return;
+  rounded(px, palette.base, 10, 24, 14, 9, 2);
+  // Camisa em V, com botões
+  for (let row = 0; row < 9; row++) px(SHELL.light, 13 + Math.floor(row / 3), 24 + row, 8 - Math.floor(row / 3) * 2, 1);
+  px(INK, 16, 28, 2, 1);
+  px(INK, 16, 30, 2, 1);
+  // Lapelas
+  for (let row = 0; row < 9; row++) {
+    px(palette.light, 11 + Math.floor(row / 3), 24 + row, 2, 1);
+    px(palette.light, 21 - Math.floor(row / 3), 24 + row, 2, 1);
+  }
+  // Gravata-borboleta
+  px(palette.detail, 12, 23, 4, 4);
+  px(palette.detail, 18, 23, 4, 4);
+  px('#d59bff', 12, 23, 3, 1);
+  px('#d59bff', 19, 23, 3, 1);
+  px('#6c22c4', 16, 24, 2, 2);
+}
+
+function paintArms(px, look, side) {
+  const { skin, palette, facing, pose } = look;
+  // Distância vertical de cada braço em relação ao repouso: negativo é para cima.
+  const [left, right] = {
+    walk1: [1, -1], walk3: [-1, 1],
+    work0: [-1, -4], work1: [-4, -1],
+    wave0: [0, -9], wave1: [0, -7],
+  }[pose] ?? [0, 0];
+
+  const arm = (x, lift) => {
+    const y = 24 + lift;
+    if (lift <= -7) { // braço erguido: a mão fica acima
+      solid(px, palette, x, y + 2, 4, 8, 1);
+      solid(px, SHELL, x, y - 2, 5, 5, 1);
+    } else {
+      solid(px, palette, x, y, 4, 7, 1);
+      solid(px, SHELL, x, y + 6, 4, 4, 1);
+    }
   };
-}
 
-function paintBot(ctx, skin, palette, facing, pose) {
-  const px = painter(ctx);
-  paintLegs(px, palette, facing, pose);
-  if (skin.accessory === 'backpack' && facing !== 'up') paintBackpack(px, palette, facing);
-  paintBody(px, palette, facing, pose);
-  paintAntenna(px, skin.antenna, palette);
-  paintHead(px, skin.head, palette, facing);
-  paintAccessory(px, skin, palette, facing);
-}
-
-function paintLegs(px, { shade }, facing, pose) {
-  // Altura de cada pé nos 4 quadros da caminhada.
-  const lift = { walk0: [0, 0], walk1: [2, 0], walk2: [0, 0], walk3: [0, 2] }[pose] ?? [0, 0];
-  const stride = facing === 'right' && lift[0] !== lift[1] ? 1 : 0;
-  const leftX = 5 - stride;
-  const rightX = 9 + stride;
-  for (const [x, up] of [[leftX, lift[0]], [rightX, lift[1]]]) {
-    px(OUTLINE, x - 1, 18, 4, 4 - up);
-    px(shade, x, 18, 2, 3 - up);
-  }
-}
-
-function paintBody(px, { body, shade }, facing, pose) {
-  px(OUTLINE, 3, 11, 10, 8);
-  px(body, 4, 12, 8, 6);
-  px(shade, 4, 16, 8, 2);
-  if (facing === 'up') px(shade, 6, 13, 4, 2);
-
-  // Posição vertical de cada braço.
-  const [leftY, rightY] = {
-    work0: [10, 12], work1: [12, 10], wave0: [12, 5], wave1: [12, 7],
-    walk1: [11, 13], walk3: [13, 11],
-  }[pose] ?? [12, 12];
-  const arms = facing === 'right' ? [[7, Math.max(leftY, rightY)]] : [[1, leftY], [13, rightY]];
-  if (facing === 'right' && pose.startsWith('w') && !pose.startsWith('walk')) arms[0] = [11, Math.min(leftY, rightY) + 1];
-  for (const [x, y] of arms) {
-    px(OUTLINE, x - (x > 1 ? 1 : 0), y, x > 1 && x < 13 ? 4 : 3, 6);
-    px(body, x, y + 1, 2, 3);
-    px(shade, x, y + 4, 2, 1);
-  }
-}
-
-function paintHead(px, shape, { body, shade }, facing) {
-  const wide = shape === 'wide';
-  const x = wide ? 1 : 2;
-  const w = wide ? 14 : 12;
-  px(OUTLINE, x, 3, w, 9);
-  px(shape === 'tv' ? shade : body, x + 1, 4, w - 2, 7);
-  px(shade, x + 1, 10, w - 2, 1);
-  if (shape === 'dome') {
-    px(OUTLINE, 4, 2, 8, 1);
-    px(body, 4, 3, 8, 1);
-  }
-  if (shape === 'round' || shape === 'dome') {
-    for (const [cx, cy] of [[2, 3], [13, 3], [2, 11], [13, 11]]) px(OUTLINE, cx, cy);
-    px(OUTLINE, 3, 4); px(OUTLINE, 12, 4); px(OUTLINE, 3, 10); px(OUTLINE, 12, 10);
-  }
-
-  if (facing === 'up') {
-    px(shade, 5, 6, 6, 1);
-    px(shade, 5, 8, 6, 1);
+  if (facing === 'right') {
+    const swing = { walk1: 3, walk3: -3 }[pose] ?? 0;
+    const reach = pose.startsWith('work') || pose.startsWith('wave');
+    if (side === 'far') arm(17 - swing, 0);
+    else if (reach) arm(20, Math.min(left, right));
+    else arm(14 + swing, 0);
     return;
   }
-  const visorX = facing === 'right' ? 6 : x + 2;
-  const visorW = facing === 'right' ? x + w - 7 : w - 4;
-  px(VISOR, visorX, 5, visorW, 4);
-  if (facing === 'right') px(EYE, 10, 6, 2, 2);
-  else { px(EYE, 5, 6, 2, 2); px(EYE, 9, 6, 2, 2); }
+  if (side === 'far') return;
+  arm(4, left);
+  arm(26, right);
+  if (skin.accessory === 'tuxedo' && facing === 'down') paintBaton(px, right);
 }
 
-function paintAntenna(px, type, { accent, shade }) {
-  if (type === 'single') { px(OUTLINE, 7, 1, 2, 2); px(accent, 7, 0, 2, 2); }
-  if (type === 'double') {
-    for (const x of [4, 11]) { px(OUTLINE, x, 1, 1, 2); px(accent, x, 0); }
+function paintBaton(px, lift) {
+  const y = 27 + lift + (lift <= -7 ? -6 : 3);
+  for (let i = 0; i < 6; i++) {
+    px('#29e7ff', 28 + Math.floor(i / 1.5), y - i * 2, 2, 2);
+    px('#e2fdff', 28 + Math.floor(i / 1.5), y - i * 2, 1, 2);
   }
-  if (type === 'bulb') { px(OUTLINE, 6, 0, 4, 2); px(accent, 7, 0, 2, 2); }
-  if (type === 'dish') { px(accent, 9, 0, 4, 1); px(accent, 10, 1, 2, 1); px(OUTLINE, 10, 2, 1, 1); }
-  if (type === 'fin') { px(OUTLINE, 6, 0, 4, 2); px(shade, 7, 0, 2, 2); px(accent, 7, 0, 2, 1); }
-  if (type === 'spring') { px(accent, 8, 0); px(OUTLINE, 7, 1); px(OUTLINE, 8, 2); }
 }
 
-function paintBackpack(px, { accent }, facing) {
-  if (facing === 'right') { px(OUTLINE, 1, 11, 4, 7); px(accent, 2, 12, 2, 5); }
+function paintHead(px, { skin, palette, facing, face }) {
+  const isTv = skin.head === 'tv';
+  const isWide = skin.head === 'wide';
+  const shell = isTv ? palette : SHELL;
+  const ears = skin.accessory === 'tuxedo' ? SHELL : palette;
+  const radius = { round: 7, dome: 6, tv: 1, wide: 5 }[skin.head] ?? 4;
+  const x = isWide ? 4 : 6;
+  const w = isWide ? 26 : 22;
+
+  if (skin.head === 'dome') solid(px, shell, 10, 3, 14, 6, 4);
+  if (facing !== 'right') {
+    solid(px, ears, x - 3, 10, 5, 9, 2);
+    solid(px, ears, x + w - 2, 10, 5, 9, 2);
+  }
+  solid(px, shell, x, 6, w, 17, radius);
+  px(shell.light, x + radius + 1, 7, 5, 1);
+
+  if (facing === 'up') return paintHeadBack(px, palette, x, w);
+
+  const isSide = facing === 'right';
+  const screenX = isSide ? x + 8 : x + 3;
+  const screenW = isSide ? w - 9 : w - 6;
+  rounded(px, shell.shade, screenX - 1, 8, screenW + 2, 13, Math.min(radius, 4));
+  rounded(px, SCREEN, screenX, 9, screenW, 11, Math.min(radius, 3));
+  // Reflexo no vidro
+  for (let i = 0; i < 4; i++) px('#1b2150', screenX + screenW - 4 - i, 10 + i, 2, 1);
+
+  const centerX = Math.round(screenX + screenW / 2) + (isSide ? 1 : 0);
+  if (isSide && face === 'eyes') {
+    px(palette.glow, centerX - 3, 12, 2, 5);
+    px(palette.glow, centerX + 2, 12, 2, 5);
+  } else if (isSide && face === 'blink') {
+    px(palette.glow, centerX - 3, 14, 2, 1);
+    px(palette.glow, centerX + 2, 14, 2, 1);
+  } else {
+    glyph(px, face, palette.glow, centerX, 14.5);
+  }
+  // De lado, o fone fica na frente do casco
+  if (isSide) solid(px, ears, x + 1, 10, 5, 9, 2);
 }
 
-function paintAccessory(px, { accessory }, { accent, shade }, facing) {
-  const front = facing === 'down';
-  const back = facing === 'up';
-  switch (accessory) {
-    case 'crown':
-      px(OUTLINE, 3, 2, 10, 2);
-      px('#fff1a8', 4, 2, 8, 1);
-      for (const x of [4, 7, 8, 11]) px('#fff1a8', x, 0, 1, 2);
-      px(accent, 7, 2, 2, 1);
-      if (front) px(accent, 6, 12, 4, 2);
+function paintHeadBack(px, palette, x, w) {
+  rounded(px, SHELL.shade, x + 4, 9, w - 8, 10, 2);
+  rounded(px, DARK.base, x + 5, 10, w - 10, 8, 2);
+  for (const y of [12, 14]) px(DARK.light, x + 7, y, w - 14, 1);
+  px(palette.glow, x + w / 2 - 1, 16, 2, 1);
+}
+
+function paintAntenna(px, { skin, palette }) {
+  const { base, light, shade, glow } = palette;
+  switch (skin.antenna) {
+    case 'handle':
+      solid(px, SHELL, 11, 3, 12, 4, 1);
+      px(DARK.base, 13, 5, 8, 1);
       break;
+    case 'single':
+      px(SHELL.shade, 16, 3, 2, 4);
+      solid(px, { light: '#ffffff', base: glow, shade: base }, 15, 0, 4, 4, 1);
+      break;
+    case 'double':
+      for (const x of [10, 22]) {
+        px(SHELL.shade, x, 3, 2, 4);
+        px(glow, x - 1, 1, 3, 3);
+        px('#ffffff', x - 1, 1);
+      }
+      break;
+    case 'bulb':
+      solid(px, { light: '#ffffff', base: glow, shade: base }, 13, 0, 8, 6, 3);
+      break;
+    case 'dish':
+      px(SHELL.shade, 21, 4, 2, 3);
+      for (let i = 0; i < 4; i++) px(i < 2 ? light : base, 17 + i, i + 1, 10 - i * 2, 1);
+      px(glow, 21, 0, 2, 1);
+      break;
+    case 'fin':
+      for (let i = 0; i < 6; i++) px(i < 2 ? light : base, 16 - Math.floor(i / 2), i + 1, 2 + Math.floor(i / 2) * 2, 1);
+      px(shade, 13, 6, 8, 1);
+      break;
+    case 'spring':
+      for (let i = 0; i < 3; i++) px(i % 2 ? SHELL.shade : SHELL.base, 15, 3 + i, 4, 1);
+      solid(px, { light: '#ffffff', base: glow, shade: base }, 15, 0, 4, 3, 1);
+      break;
+    default: // sem antena: só a tampa colorida no alto da cabeça
+      solid(px, palette, 12, 4, 10, 3, 1);
+  }
+}
+
+function paintBackpack(px, { palette, facing }) {
+  const bag = { light: '#ffffff', base: palette.detail, shade: palette.shade };
+  if (facing === 'right') solid(px, bag, 6, 23, 7, 11, 2);
+}
+
+function paintAccessory(px, { skin, palette, facing, face }) {
+  const { detail } = palette;
+  const cloth = { light: detail, base: detail, shade: palette.shade };
+  const front = facing === 'down';
+  const side = facing === 'right';
+  switch (skin.accessory) {
     case 'headphones':
-      px(accent, 3, 2, 10, 1);
-      if (facing === 'right') px(accent, 4, 5, 2, 4);
-      else { px(accent, 0, 5, 2, 4); px(accent, 14, 5, 2, 4); }
+      rounded(px, detail, 7, 4, 20, 3, 1);
+      if (side) solid(px, cloth, 6, 9, 7, 11, 2);
+      else { solid(px, cloth, 1, 9, 5, 11, 2); solid(px, cloth, 28, 9, 5, 11, 2); }
       break;
     case 'cap':
-      px(accent, 2, 2, 12, 3);
-      px(OUTLINE, 3, 1, 10, 1);
-      if (front) px(OUTLINE, 3, 5, 10, 1);
-      if (facing === 'right') px(accent, 13, 4, 3, 1);
+      rounded(px, detail, 7, 3, 20, 6, 3);
+      px('#ffffff', 10, 4, 6, 1);
+      if (front) px(palette.shade, 6, 8, 22, 1);
+      if (side) solid(px, cloth, 24, 6, 9, 3, 1);
       break;
     case 'glasses':
-      if (front) { for (const x of [4, 8]) { px(accent, x, 5, 4, 1); px(accent, x, 8, 4, 1); } px(accent, 4, 5, 1, 4); px(accent, 11, 5, 1, 4); }
-      if (facing === 'right') { px(accent, 9, 5, 4, 1); px(accent, 9, 8, 4, 1); px(accent, 9, 5, 1, 4); }
+      // Os óculos saem quando o rosto mostra um ícone, para não o cobrir
+      if (facing === 'up' || !['eyes', 'blink', 'happy'].includes(face)) break;
+      for (const x of side ? [15, 22] : [10, 18]) {
+        px(detail, x, 11, 6, 1); px(detail, x, 17, 6, 1);
+        px(detail, x, 11, 1, 7); px(detail, x + 5, 11, 1, 7);
+      }
+      if (front) px(detail, 16, 13, 2, 1);
       break;
     case 'scarf':
-      px(accent, 3, 11, 10, 2);
-      if (!back) px(accent, 9, 13, 2, 3);
+      solid(px, cloth, 9, 22, 16, 4, 1);
+      if (front) solid(px, cloth, 19, 25, 4, 7, 1);
+      if (side) solid(px, cloth, 8, 24, 4, 6, 1);
       break;
     case 'tie':
-      if (front) { px(accent, 7, 12, 2, 4); px(OUTLINE, 7, 13, 2, 1); }
+      if (front) { px(detail, 15, 24, 4, 2); px(detail, 16, 26, 2, 5); px(palette.shade, 16, 26, 2, 1); }
       break;
     case 'bowtie':
-      if (front) { px(accent, 5, 12, 2, 2); px(accent, 9, 12, 2, 2); px(OUTLINE, 7, 12, 2, 2); }
+      if (front) { px(detail, 12, 23, 4, 4); px(detail, 18, 23, 4, 4); px(palette.shade, 16, 24, 2, 2); }
       break;
     case 'badge':
-      if (front) px(accent, 9, 13, 2, 2);
+      if (front) { px(detail, 18, 26, 3, 4); px('#ffffff', 18, 26, 1, 1); }
       break;
     case 'backpack':
-      if (back) { px(OUTLINE, 3, 11, 10, 7); px(accent, 4, 12, 8, 5); px(shade, 5, 14, 6, 1); }
-      if (front) { px(accent, 4, 12, 1, 5); px(accent, 11, 12, 1, 5); }
+      if (facing === 'up') solid(px, { light: '#ffffff', base: detail, shade: palette.shade }, 10, 23, 14, 11, 3);
+      if (front) { px(detail, 11, 24, 2, 8); px(detail, 21, 24, 2, 8); }
       break;
   }
 }
 
 // ───────────────────────── 3. Mapa e caminhos ─────────────────────────
 
-// spots: posições (coluna, linha) onde um bot para. face: para onde ele olha enquanto trabalha.
+// area:   [coluna, linha, largura, altura] em quadros da grade.
+// spots:  posições [coluna, linha] onde um bot para.
+// face:   para onde ele olha enquanto trabalha.
+// light:  cor e centro da iluminação. labelY: altura da placa com o nome.
 const STATIONS = {
-  library:   { icon: '📖', label: 'Estante',  area: [2, 0, 5, 3],   face: 'up',   spots: [[2, 3], [4, 3], [6, 3], [3, 4], [5, 4]] },
-  tasks:     { icon: '📋', label: 'Tarefas',  area: [9, 0, 6, 2],   face: 'up',   spots: [[9, 2], [11, 2], [13, 2], [10, 3], [12, 3]] },
-  web:       { icon: '🌐', label: 'Janela',   area: [17, 0, 5, 3],  face: 'up',   spots: [[17, 3], [19, 3], [21, 3], [18, 4], [20, 4]] },
-  workbench: { icon: '✏️', label: 'Edição',   area: [2, 11, 5, 3],  face: 'down', spots: [[2, 10], [4, 10], [6, 10], [3, 9], [5, 9]] },
-  terminal:  { icon: '💻', label: 'Terminal', area: [17, 11, 5, 3], face: 'down', spots: [[17, 10], [19, 10], [21, 10], [18, 9], [20, 9]] },
+  library: {
+    icon: '📖', label: 'Estante', area: [2, 0, 5, 3], face: 'up', labelY: 10,
+    light: { color: '#ffcb3d', x: 108, y: 62 },
+    spots: [[2, 3], [4, 3], [6, 3], [3, 4], [5, 4]],
+  },
+  tasks: {
+    icon: '📋', label: 'Tarefas', area: [9, 0, 6, 2], face: 'up', labelY: 10,
+    light: { color: '#c583ff', x: 288, y: 40 },
+    spots: [[9, 3], [11, 3], [13, 3], [10, 4], [12, 4]],
+  },
+  web: {
+    icon: '🌐', label: 'Janela', area: [17, 0, 5, 3], face: 'up', labelY: 10,
+    light: { color: '#4fc3ff', x: 468, y: 50 },
+    spots: [[17, 3], [19, 3], [21, 3], [18, 4], [20, 4]],
+  },
+  workbench: {
+    icon: '✏️', label: 'Edição', area: [2, 11, 5, 2], face: 'down', labelY: 318,
+    light: { color: '#3dffb5', x: 108, y: 280 },
+    spots: [[2, 10], [4, 10], [6, 10], [3, 9], [5, 9]],
+  },
+  terminal: {
+    icon: '💻', label: 'Terminal', area: [17, 11, 5, 2], face: 'down', labelY: 318,
+    light: { color: '#5ff2ff', x: 468, y: 280 },
+    spots: [[17, 10], [19, 10], [21, 10], [18, 9], [20, 9]],
+  },
 };
 
 const STATION_BY_TOOL = {
@@ -386,9 +603,9 @@ const STATION_BY_TOOL = {
 };
 
 // Lugares de descanso dos sub-agentes, no tapete.
-const HOMES = [[9, 11], [14, 11], [8, 12], [15, 12], [10, 12], [13, 12], [8, 10], [15, 10]];
+const HOMES = [[10, 10], [13, 10], [8, 12], [15, 12], [8, 10], [15, 10], [10, 12], [13, 12]];
 const DOOR = [11, 14];
-const MAESTRO_POS = { x: WORLD_W / 2, y: 7 * TILE };
+const MAESTRO_POS = { x: WORLD_W / 2, y: 176 };
 
 const blocked = new Set();
 function block(x, y, w, h) {
@@ -405,7 +622,12 @@ block(2, 2, 5, 1);
 block(17, 2, 5, 1);
 block(2, 11, 5, 2);
 block(17, 11, 5, 2);
-block(10, 5, 4, 4); // mesa do maestro e o espaço dele
+block(9, 5, 6, 4);   // palco do maestro
+block(11, 11, 2, 1); // mesinha de centro
+block(22, 9, 1, 4);  // servidores
+block(1, 6, 1, 2);   // café
+block(22, 5, 1, 3);  // fliperama
+for (const [col, row, w, h] of [[1, 3, 1, 2], [22, 3, 1, 2], [1, 9, 1, 2], [6, 13, 2, 1], [16, 13, 2, 1]]) block(col, row, w, h); // plantas
 
 const tileCenter = ([col, row]) => ({ x: (col + 0.5) * TILE, y: (row + 1) * TILE - 2 });
 const tileAt = ({ x, y }) => [Math.floor(x / TILE), Math.floor((y - 1) / TILE)];
@@ -440,141 +662,535 @@ function findPath(from, to) {
 
 // ───────────────────────── 4. Cenário ─────────────────────────
 
-// O fundo não muda, então é pintado uma vez só.
-const background = document.createElement('canvas');
-background.width = WORLD_W;
-background.height = WORLD_H;
-paintOffice(painter(background.getContext('2d')));
+const NEON = { blue: '#1f5bff', cyan: '#29e7ff', violet: '#8a3cff' };
+const METAL = { light: '#4b5088', base: '#2c3060', shade: '#191b3c' };
+const WOOD = { light: '#8a5b8f', base: '#5c3868', shade: '#371f45' };
 
-function paintOffice(px) {
-  // Piso de madeira
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      px((row + col) % 2 ? '#8a6a4f' : '#84654b', col * TILE, row * TILE, TILE, TILE);
-      px('#775a42', col * TILE, row * TILE + 15, TILE, 1);
-      px('#775a42', col * TILE + (row % 2 ? 4 : 12), row * TILE, 1, TILE);
-    }
-  }
-  // Paredes
-  px('#4b5a78', 0, 0, WORLD_W, 2 * TILE - 4);
-  px('#596a8c', 0, 0, WORLD_W, 5);
-  px('#33405a', 0, 2 * TILE - 4, WORLD_W, 4);
-  px('#33405a', 0, 0, 8, WORLD_H);
-  px('#33405a', WORLD_W - 8, 0, 8, WORLD_H);
-  px('#33405a', 0, WORLD_H - 8, 11 * TILE, 8);
-  px('#33405a', 13 * TILE, WORLD_H - 8, 11 * TILE, 8);
-  // Porta e capacho
-  px('#c9a06a', 11 * TILE, WORLD_H - 3, 2 * TILE, 3);
-  px('#5d7a5a', 11 * TILE + 3, WORLD_H - 14, 2 * TILE - 6, 9);
+// Trilhas no piso, do maestro a cada estação. Pulsos de luz correm por elas quando há trabalho.
+const CIRCUITS = {
+  library:   [[230, 150], [180, 150], [156, 126], [108, 126], [108, 78]],
+  tasks:     [[288, 118], [288, 52]],
+  web:       [[346, 150], [396, 150], [420, 126], [468, 126], [468, 78]],
+  workbench: [[230, 186], [180, 186], [156, 210], [108, 210], [108, 258]],
+  terminal:  [[346, 186], [396, 186], [420, 210], [468, 210], [468, 258]],
+};
 
-  // Tapete de descanso
-  px('#3d5a6c', 7 * TILE + 8, 10 * TILE - 2, 9 * TILE, 3 * TILE + 6);
-  px('#4f7387', 7 * TILE + 11, 10 * TILE + 1, 9 * TILE - 6, 3 * TILE);
-  px('#5d8398', 7 * TILE + 15, 10 * TILE + 5, 9 * TILE - 14, 3 * TILE - 8);
-  // Tapete do maestro
-  px('#7a3b46', 9 * TILE, 5 * TILE + 6, 6 * TILE, 4 * TILE);
-  px('#94495a', 9 * TILE + 3, 5 * TILE + 9, 6 * TILE - 6, 4 * TILE - 6);
+const PODIUM = { x: 288, y: 172 };
 
-  paintBookshelf(px, 2 * TILE, 4);
-  paintTaskBoard(px, 9 * TILE, 3);
-  paintWindow(px, 17 * TILE, 3);
-  paintWorkbench(px, 2 * TILE, 11 * TILE);
-  paintTerminals(px, 17 * TILE, 11 * TILE);
-  for (const [col, row] of [[1, 5], [22, 5], [1, 13], [22, 13]]) paintPlant(px, col * TILE, row * TILE);
+// O fundo não muda, então é pintado uma vez só. As luzes ficam em outra camada, somada por cima.
+const [background, backgroundTarget] = createLayer(WORLD_W, WORLD_H);
+const [lights, lightsTarget] = createLayer(WORLD_W, WORLD_H);
+paintOffice(painter(backgroundTarget));
+paintLights(lightsTarget);
+
+// Número "aleatório" entre 0 e 1, sempre igual para a mesma posição.
+function noise(x, y) {
+  return (hash(`${x},${y}`) % 1000) / 1000;
 }
 
-function paintBookshelf(px, x, y) {
-  const books = ['#ef6f6c', '#5aa9e6', '#f4d35e', '#7bc86c', '#b58cf0', '#f29e4c', '#ece8f5'];
-  px('#3b2619', x, y, 80, 42);
-  px('#6b4529', x + 2, y + 2, 76, 38);
-  for (let shelf = 0; shelf < 3; shelf++) {
-    const top = y + 4 + shelf * 12;
-    px('#2b1b12', x + 4, top, 72, 9);
-    for (let i = 0; i < 17; i++) {
-      if ((i * 5 + shelf * 3) % 11 === 0) continue; // espaços vazios entre os livros
-      const height = 6 + (i * 7 + shelf) % 3;
-      px(books[(i * 3 + shelf * 2) % books.length], x + 5 + i * 4, top + 9 - height, 3, height);
+function mix(from, to, amount) {
+  const channel = (color, i) => parseInt(color.slice(1 + i * 2, 3 + i * 2), 16);
+  const mixed = [0, 1, 2].map((i) => Math.round(channel(from, i) * (1 - amount) + channel(to, i) * amount));
+  return `rgb(${mixed.join()})`;
+}
+
+function paintOffice(px) {
+  paintFloor(px);
+  for (const points of Object.values(CIRCUITS)) paintCircuit(px, points);
+  paintWalls(px);
+  paintLounge(px);
+  paintPodium(px);
+  paintPoster(px, 182, 8);
+  paintClockFrame(px, 372, 10);
+
+  paintLibrary(px, 48, 2);
+  paintTaskBoard(px, 216, 4);
+  paintWebStation(px, 408, 4);
+  paintWorkbench(px, 48, 262);
+  paintTerminalDesk(px, 408, 262);
+  paintServerRack(px, 530, 236);
+  paintCoffeeCorner(px, 12, 138);
+  paintArcade(px, 536, 132);
+  for (const [x, y] of [[14, 84], [538, 84], [16, 226], [150, 312], [402, 312]]) paintPlant(px, x, y);
+}
+
+function paintFloor(px) {
+  const tones = ['#1a1c3c', '#1c1e41', '#191a3a', '#1e2046'];
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const x = col * TILE;
+      const y = row * TILE;
+      px(tones[Math.floor(noise(col, row) * tones.length)], x, y, TILE, TILE);
+      px('#282b5c', x, y, TILE - 1, 1);
+      px('#232650', x, y, 1, TILE - 1);
+      px('#0d0e20', x, y + TILE - 1, TILE, 1);
+      px('#0f1024', x + TILE - 1, y, 1, TILE);
+      if (noise(col + 50, row) > 0.8) px('#2c3064', x + 5, y + 6, 5, 1);
+      if (noise(col, row + 50) > 0.86) { px('#2c3064', x + 14, y + 15, 3, 1); px('#2c3064', x + 16, y + 16, 1, 3); }
     }
   }
+}
+
+// Percorre a trilha ponto a ponto, em passos de 1 pixel.
+function tracePath(points, visit) {
+  let step = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const length = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let n = 0; n < length; n++) {
+      visit(Math.round(x0 + ((x1 - x0) * n) / length), Math.round(y0 + ((y1 - y0) * n) / length), step++);
+    }
+  }
+}
+
+function paintCircuit(px, points) {
+  tracePath(points, (x, y) => px('#0c0d20', x - 1, y - 1, 4, 4));
+  tracePath(points, (x, y) => px('#2b3f9a', x, y, 2, 2));
+  for (const [x, y] of points.slice(1, -1)) {
+    px('#0c0d20', x - 2, y - 2, 6, 6);
+    px('#3f63e0', x - 1, y - 1, 4, 4);
+    px('#a9c4ff', x, y, 2, 2);
+  }
+}
+
+function paintWalls(px) {
+  const height = 2 * TILE;
+  for (let y = 0; y < height; y++) px(mix('#262a5c', '#1a1c40', y / height), 0, y, WORLD_W, 1);
+  px('#3a3f80', 0, 0, WORLD_W, 2);
+  for (let x = 0; x < WORLD_W; x += 48) {
+    px('#14163a', x, 2, 1, height - 8);
+    px('#30356e', x + 1, 2, 1, height - 8);
+    px('#3a3f80', x + 5, 6, 2, 2);
+    px('#3a3f80', x + 42, 6, 2, 2);
+  }
+  // Rodapé com a fita de néon do logo, do azul ao violeta
+  px('#0d0e24', 0, height - 7, WORLD_W, 7);
+  for (let x = 0; x < WORLD_W; x += 4) px(mix(NEON.blue, NEON.violet, x / WORLD_W), x, height - 5, 4, 2);
+  px('#0a0b1c', 0, height, WORLD_W, 3); // sombra da parede no piso
+
+  // Paredes laterais e de baixo, vistas de cima, com o vão da porta
+  for (const x of [0, WORLD_W - 10]) {
+    px('#1a1c40', x, 0, 10, WORLD_H);
+    px('#2c3068', x + (x ? 0 : 8), height, 2, WORLD_H);
+  }
+  for (const [x, w] of [[0, 11 * TILE], [13 * TILE, 11 * TILE]]) {
+    px('#1a1c40', x, WORLD_H - 10, w, 10);
+    px('#2c3068', x, WORLD_H - 10, w, 2);
+  }
+  // Porta
+  px('#0a0b1c', 11 * TILE, WORLD_H - 10, 2 * TILE, 10);
+  px(NEON.cyan, 11 * TILE, WORLD_H - 12, 2, 12);
+  px(NEON.cyan, 13 * TILE - 2, WORLD_H - 12, 2, 12);
+  solid(px, { light: '#3d4590', base: '#272c66', shade: '#181b44' }, 11 * TILE + 5, WORLD_H - 26, 2 * TILE - 10, 13, 2);
+  for (let i = 0; i < 5; i++) { // W no capacho
+    px('#8fa4ff', 281 + Math.floor(i / 2), WORLD_H - 22 + i, 2, 1);
+    px('#8fa4ff', 293 - Math.floor(i / 2), WORLD_H - 22 + i, 2, 1);
+  }
+  px('#8fa4ff', 287, WORLD_H - 21, 2, 3);
+  px('#8fa4ff', 285, WORLD_H - 18, 2, 1);
+  px('#8fa4ff', 289, WORLD_H - 18, 2, 1);
+}
+
+// Sala de descanso: tapete com a nuvem do logo e uma mesinha de centro.
+function paintLounge(px) {
+  const [x, y, w, h] = [180, 232, 216, 88];
+  rounded(px, '#0d0e22', x + 2, y + 3, w, h, 10);
+  rounded(px, '#3a2f8f', x, y, w, h, 10);
+  rounded(px, '#1d1c4c', x + 2, y + 2, w - 4, h - 4, 9);
+  rounded(px, '#232259', x + 6, y + 6, w - 12, h - 12, 7);
+  for (let i = 0; i < w - 16; i += 6) {
+    px('#4a3fae', x + 8 + i, y + 4, 3, 1);
+    px('#4a3fae', x + 8 + i, y + h - 5, 3, 1);
+  }
+  // Contorno da nuvem
+  for (let i = 0; i <= 150; i++) {
+    const t = i / 150;
+    const bumps = Math.abs(Math.sin(t * Math.PI * 3)) * 12 + Math.sin(t * Math.PI) * 26;
+    px(mix(NEON.blue, NEON.violet, t), x + 33 + i, Math.round(y + 68 - bumps), 1, 2);
+  }
+  // Mesinha
+  rounded(px, '#0d0e22', 264, 268, 48, 22, 6);
+  solid(px, METAL, 264, 262, 48, 24, 7);
+  rounded(px, '#141638', 268, 265, 39, 15, 5);
+  px(NEON.cyan, 272, 283, 32, 1);
+  solid(px, SHELL, 274, 267, 6, 6, 1); px('#6b3d2a', 275, 268, 3, 2);
+  solid(px, SHELL, 298, 271, 6, 6, 1); px('#6b3d2a', 299, 272, 3, 2);
+  solid(px, PALETTES[1], 284, 268, 10, 8, 1); px('#fff4cf', 286, 270, 6, 1); px('#fff4cf', 286, 272, 4, 1);
+}
+
+function ellipseRing(px, color, centerX, centerY, radiusX, radiusY, thickness = 1) {
+  const steps = Math.ceil(radiusX * 7);
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    px(typeof color === 'function' ? color(i / steps) : color,
+      Math.round(centerX + Math.cos(angle) * radiusX), Math.round(centerY + Math.sin(angle) * radiusY), thickness, thickness);
+  }
+}
+
+function ellipse(px, color, centerX, centerY, radiusX, radiusY) {
+  for (let y = -radiusY; y <= radiusY; y++) {
+    const half = Math.round(radiusX * Math.sqrt(1 - (y / radiusY) ** 2));
+    px(color, centerX - half, centerY + y, half * 2, 1);
+  }
+}
+
+// Palco do maestro: dois degraus redondos com bordas de luz.
+function paintPodium(px) {
+  const { x, y } = PODIUM;
+  const neon = (t) => mix(NEON.blue, NEON.violet, Math.abs(t * 2 - 1));
+  ellipse(px, '#0a0b1c', x, y + 6, 74, 48);
+  ellipse(px, '#191b42', x, y + 2, 72, 46);
+  ellipse(px, '#23265a', x, y, 72, 44);
+  ellipseRing(px, neon, x - 1, y, 70, 42, 2);
+  ellipse(px, '#15173a', x, y - 1, 58, 34);
+  ellipse(px, '#2a2e6b', x, y - 4, 57, 33);
+  ellipse(px, '#262a62', x, y - 3, 52, 29);
+  ellipseRing(px, NEON.cyan, x - 1, y - 4, 55, 31, 1);
+}
+
+function paintLibrary(px, x, y) {
+  const books = ['#ff5f97', '#2a9dff', '#ffb520', '#1fd991', '#a34dff', '#ff6a45', '#e6e3fb', '#22d3e6'];
+  px('#0a0b1c', x - 2, y + 66, 124, 6);
+  solid(px, WOOD, x, y, 120, 68, 2);
+  px(WOOD.shade, x + 4, y + 13, 112, 51);
+  px('#a9769f', x + 2, y + 2, 115, 1);
+  for (let shelf = 0; shelf < 3; shelf++) {
+    const top = y + 14 + shelf * 17;
+    px('#1a0f28', x + 5, top, 110, 14);
+    px('#ffb520', x + 5, top, 110, 1); // luz embutida
+    px('#6a3d1e', x + 5, top + 1, 110, 1);
+    let bookX = x + 7;
+    for (let i = 0; bookX < x + 110; i++) {
+      const seed = noise(i, shelf + 90);
+      const thickness = 3 + Math.floor(seed * 3);
+      const height = 8 + Math.floor(noise(shelf, i + 40) * 4);
+      if (seed > 0.88) { // vão com um enfeite
+        solid(px, PALETTES[(i + shelf) % 8], bookX + 1, top + 8, 6, 6, 2);
+        bookX += 10;
+        continue;
+      }
+      const color = books[Math.floor(noise(i + 7, shelf) * books.length)];
+      px(color, bookX, top + 14 - height, thickness, height);
+      px(mix(color, '#ffffff', 0.45), bookX, top + 14 - height, 1, height);
+      px(mix(color, '#05050f', 0.45), bookX + 1, top + 17 - height, thickness - 1, 1);
+      bookX += thickness + (seed < 0.12 ? 3 : 1);
+    }
+    px(WOOD.light, x + 4, top + 14, 112, 1);
+    px(WOOD.base, x + 4, top + 15, 112, 2);
+  }
+  // Escada de correr
+  for (const side of [88, 98]) { px('#c9a3cf', x + side, y + 8, 2, 62); px('#7d5686', x + side + 1, y + 8, 1, 62); }
+  for (let step = 0; step < 6; step++) px('#c9a3cf', x + 88, y + 17 + step * 9, 12, 2);
 }
 
 function paintTaskBoard(px, x, y) {
-  const notes = ['#f4d35e', '#ff9db0', '#9be0a8', '#8fd0f5'];
-  px('#5e4630', x, y, 96, 24);
-  px('#e9e4d4', x + 2, y + 2, 92, 20);
-  for (const column of [1, 2]) px('#bdb5a0', x + 2 + column * 31, y + 3, 1, 18);
-  for (let i = 0; i < 9; i++) {
-    const column = i % 3;
-    const row = Math.floor(i / 3);
-    if (column === 2 && row === 2) continue;
-    px(notes[(i * 3 + 1) % notes.length], x + 6 + column * 31 + (row % 2) * 9, y + 4 + row * 6, 8, 5);
+  solid(px, METAL, x, y, 144, 40, 3);
+  rounded(px, '#0f0d2a', x + 3, y + 10, 138, 26, 2);
+  const cards = [PALETTES[4], PALETTES[1], PALETTES[0]];
+  for (let column = 0; column < 3; column++) {
+    const left = x + 6 + column * 45;
+    px('#1b1746', left, y + 12, 42, 22);
+    px(cards[column].base, left, y + 12, 42, 2);
+    for (let card = 0; card < 4 - column % 2; card++) {
+      const cardX = left + 2 + (card % 2) * 20;
+      const cardY = y + 16 + Math.floor(card / 2) * 9;
+      const color = PALETTES[(column * 3 + card * 2) % PALETTES.length];
+      solid(px, { light: color.light, base: color.base, shade: color.shade }, cardX, cardY, 18, 7, 1);
+      px('#05050f', cardX + 3, cardY + 2, 9, 1);
+      px('#05050f', cardX + 3, cardY + 4, 6, 1);
+    }
   }
 }
 
-function paintWindow(px, x, y) {
-  px('#d9d3c3', x, y, 80, 27);
-  px('#7cc4ea', x + 3, y + 3, 74, 21);
-  px('#a9dcf3', x + 3, y + 15, 74, 9);
-  px('#ffffff', x + 10, y + 7, 14, 3); px('#ffffff', x + 13, y + 5, 7, 2);
-  px('#ffffff', x + 50, y + 9, 12, 3);
-  px('#d9d3c3', x + 26, y, 2, 27);
-  px('#d9d3c3', x + 52, y, 2, 27);
-  // Antena sobre um móvel
-  px('#3b2619', x, y + 31, 80, 14);
-  px('#6b4529', x + 1, y + 32, 78, 9);
-  px('#39414f', x + 34, y + 27, 12, 6);
-  px('#c3cad6', x + 39, y + 19, 2, 9);
-  px('#c3cad6', x + 33, y + 14, 14, 3);
-  px('#eef1f6', x + 35, y + 17, 10, 2);
-  px('#ef6f6c', x + 39, y + 11, 2, 3);
+function paintWebStation(px, x, y) {
+  // Janela com a cidade à noite
+  solid(px, METAL, x, y, 120, 42, 2);
+  for (let row = 0; row < 35; row++) px(mix('#0a0d33', '#54309a', row / 35), x + 3, y + 3 + row, 114, 1);
+  for (let i = 0; i < 26; i++) px('#cfd8ff', x + 4 + Math.floor(noise(i, 1) * 111), y + 10 + Math.floor(noise(i, 2) * 12));
+  ellipse(px, '#fff3cf', x + 97, y + 15, 5, 5);
+  ellipse(px, '#e8d3a0', x + 98, y + 16, 2, 2);
+  for (let i = 0, left = x + 3; left < x + 115; i++) {
+    const width = Math.min(6 + Math.floor(noise(i, 5) * 9), x + 117 - left);
+    const height = 8 + Math.floor(noise(i, 6) * 15);
+    px('#0b0c26', left, y + 38 - height, width, height);
+    px('#1d2050', left, y + 38 - height, width, 1);
+    for (let wy = 3; wy < height - 1; wy += 3) {
+      for (let wx = 2; wx < width - 1; wx += 3) {
+        if (noise(left + wx, wy) > 0.5) px(noise(wx, left + wy) > 0.5 ? '#ffcb3d' : '#4fc3ff', left + wx, y + 38 - height + wy);
+      }
+    }
+    left += width;
+  }
+  for (const bar of [39, 79]) { px(METAL.base, x + bar, y + 2, 2, 37); px(METAL.light, x + bar, y + 2, 1, 37); }
+
+  // Móvel com a antena e a base do globo
+  px('#0a0b1c', x - 2, y + 64, 124, 6);
+  solid(px, METAL, x, y + 46, 120, 22, 2);
+  px('#1f2350', x + 4, y + 56, 112, 9);
+  for (let i = 0; i < 14; i++) px(i % 3 ? '#2a9dff' : '#29e7ff', x + 8 + i * 8, y + 60, 4, 1);
+  px(SHELL.shade, x + 20, y + 40, 2, 10);
+  for (let i = 0; i < 6; i++) px(i < 2 ? SHELL.light : SHELL.base, x + 11 + i, y + 32 + i, 20 - i * 2, 1);
+  px('#ff5f97', x + 20, y + 28, 2, 4);
+  solid(px, METAL, x + 50, y + 45, 20, 5, 2);
+  px(NEON.cyan, x + 53, y + 45, 14, 1);
+  solid(px, SHELL, x + 90, y + 38, 18, 11, 1);
+  px(SCREEN, x + 92, y + 40, 14, 7);
+}
+
+// Base comum das bancadas de baixo: tampo visto de cima e frente voltada para nós.
+function paintDesk(px, x, y, glow) {
+  px('#0a0b1c', x - 2, y + 44, 124, 6);
+  solid(px, { light: '#3d4280', base: '#23264f', shade: '#14162f' }, x + 2, y + 16, 116, 32, 2);
+  solid(px, { light: '#767cc4', base: '#484d8c', shade: '#2b2f60' }, x - 2, y, 124, 19, 3);
+  px(glow, x + 1, y + 18, 118, 1);
 }
 
 function paintWorkbench(px, x, y) {
-  px('#4a3020', x, y + 6, 80, 24);
-  px('#c99a62', x, y, 80, 18);
-  px('#ddb27a', x + 2, y + 2, 76, 13);
-  for (const offset of [6, 32, 58]) {
-    px('#f7f3e8', x + offset, y + 3, 13, 10);
-    for (let line = 0; line < 3; line++) px('#8d93a3', x + offset + 2, y + 5 + line * 2, 9 - line * 2, 1);
-    px('#ef6f6c', x + offset + 15, y + 4, 2, 7);
-    px('#f4d35e', x + offset + 15, y + 11, 2, 2);
+  paintDesk(px, x, y, PALETTES[0].base);
+  for (const offset of [5, 45, 85]) {
+    // Prancheta digital com um esboço
+    solid(px, SHELL, x + offset, y + 3, 26, 12, 2);
+    px('#0b2620', x + offset + 2, y + 5, 21, 7);
+    px('#3dffb5', x + offset + 4, y + 6, 6, 1);
+    px('#ffcb3d', x + offset + 12, y + 6, 7, 1);
+    px('#3dffb5', x + offset + 6, y + 8, 11, 1);
+    px('#c583ff', x + offset + 6, y + 10, 8, 1);
+    // Lápis
+    px('#ffb520', x + offset + 28, y + 4, 2, 7);
+    px('#ffe8c4', x + offset + 28, y + 11, 2, 1);
+    px('#ff5f97', x + offset + 28, y + 3, 2, 1);
   }
 }
 
-function paintTerminals(px, x, y) {
-  px('#2d3342', x, y + 6, 80, 24);
-  px('#56607a', x, y, 80, 18);
-  px('#667190', x + 2, y + 2, 76, 13);
-  for (const offset of [2, 30, 58]) {
-    px('#161a24', x + offset, y - 3, 20, 14);
-    px('#0f2b22', x + offset + 2, y - 1, 16, 10);
-    for (let line = 0; line < 3; line++) px('#7bd88f', x + offset + 4, y + 1 + line * 3, 5 + (line * 5 + offset) % 7, 1);
-    px('#c3cad6', x + offset + 3, y + 12, 14, 3);
+function paintTerminalDesk(px, x, y) {
+  paintDesk(px, x, y, PALETTES[6].base);
+  for (const offset of [5, 45, 85]) {
+    // Teclado
+    solid(px, DARK, x + offset, y + 4, 26, 11, 2);
+    for (let row = 0; row < 3; row++) {
+      for (let key = 0; key < 7; key++) {
+        px(noise(key + offset, row) > 0.8 ? '#5ff2ff' : '#8d92cf', x + offset + 2 + key * 3, y + 6 + row * 3, 2, 2);
+      }
+    }
+    solid(px, SHELL, x + offset + 28, y + 7, 4, 6, 1);
   }
+}
+
+function paintServerRack(px, x, y) {
+  px('#0a0b1c', x - 2, y + 66, 36, 6);
+  solid(px, METAL, x, y, 34, 68, 2);
+  px('#0c0d22', x + 3, y + 4, 27, 59);
+  for (let unit = 0; unit < 7; unit++) {
+    px('#23264f', x + 4, y + 5 + unit * 8, 25, 7);
+    px('#383c78', x + 4, y + 5 + unit * 8, 25, 1);
+    for (let slot = 0; slot < 4; slot++) px('#0c0d22', x + 16 + slot * 3, y + 7 + unit * 8, 2, 3);
+  }
+}
+
+function paintCoffeeCorner(px, x, y) {
+  px('#0a0b1c', x - 1, y + 46, 26, 5);
+  solid(px, WOOD, x, y + 24, 24, 24, 2);
+  px(WOOD.shade, x + 4, y + 32, 15, 12);
+  px(WOOD.light, x + 11, y + 32, 1, 12);
+  solid(px, SHELL, x + 2, y, 20, 26, 3);
+  px(SCREEN, x + 5, y + 4, 13, 5);
+  px('#ffb520', x + 7, y + 6, 5, 1);
+  px('#ff5f97', x + 15, y + 6, 1, 1);
+  px(DARK.shade, x + 5, y + 12, 13, 11);
+  px(DARK.light, x + 9, y + 12, 5, 2);
+  solid(px, PALETTES[1], x + 8, y + 18, 7, 5, 1);
+}
+
+function paintArcade(px, x, y) {
+  px('#0a0b1c', x - 2, y + 54, 30, 5);
+  solid(px, PALETTES[3], x, y, 26, 56, 2);
+  px('#ffe58a', x + 3, y + 3, 19, 5);
+  px('#ff5f97', x + 6, y + 5, 13, 1);
+  rounded(px, SCREEN, x + 3, y + 11, 19, 16, 2);
+  solid(px, METAL, x - 1, y + 29, 28, 8, 1);
+  px('#ff5f97', x + 5, y + 28, 3, 4);
+  px('#3dffb5', x + 14, y + 32, 2, 2);
+  px('#ffcb3d', x + 18, y + 32, 2, 2);
+  px('#4a1c8c', x + 5, y + 41, 15, 10);
+  px('#ffcb3d', x + 11, y + 44, 3, 4);
+}
+
+function paintPoster(px, x, y) {
+  solid(px, METAL, x, y, 26, 30, 1);
+  px('#1a1147', x + 2, y + 2, 21, 25);
+  for (const [dx, dy, w, h] of [[8, 5, 9, 12], [5, 8, 15, 6]]) px(NEON.violet, x + dx, y + dy, w, h);
+  px('#1a1147', x + 9, y + 11, 7, 4);
+  px('#c583ff', x + 6, y + 22, 13, 1);
+  px('#c583ff', x + 8, y + 24, 9, 1);
+}
+
+function paintClockFrame(px, x, y) {
+  solid(px, METAL, x, y, 26, 14, 2);
+  px('#0b0c22', x + 2, y + 2, 21, 9);
 }
 
 function paintPlant(px, x, y) {
-  px('#3f8040', x + 3, y + 1, 10, 8);
-  px('#5fae57', x + 5, y - 2, 6, 9);
-  px('#7bc86c', x + 6, y, 2, 4);
-  px('#a5563a', x + 4, y + 9, 8, 6);
-  px('#c4714f', x + 4, y + 9, 8, 2);
+  px('#0a0b1c', x + 2, y + 25, 20, 4);
+  const leaves = [[9, -2, 6, 12], [3, 2, 7, 9], [14, 1, 7, 10], [6, 6, 12, 9]];
+  for (const [dx, dy, w, h] of leaves) solid(px, { light: '#7dffc0', base: '#1fae78', shade: '#0b6349' }, x + dx, y + dy, w, h, 3);
+  px('#0b6349', x + 11, y + 3, 1, 10);
+  solid(px, SHELL, x + 5, y + 14, 14, 13, 2);
+  px(NEON.violet, x + 6, y + 18, 12, 2);
 }
 
-// A mesa do maestro é desenhada à parte porque fica na frente dele.
+// Console do maestro. É desenhado à parte porque fica na frente dele.
+const [maestroDesk, maestroDeskTarget] = createLayer(112, 44);
+paintMaestroDesk(painter(maestroDeskTarget));
+
 function paintMaestroDesk(px) {
-  const x = 10 * TILE;
-  const y = 7 * TILE - 5;
-  px('#3b2619', x, y + 8, 64, 24);
-  px('#8f5a35', x + 2, y + 18, 60, 12);
-  px('#d08c4f', x - 2, y, 68, 16);
-  px('#e6a868', x, y + 2, 64, 11);
-  px('#f4d35e', x + 29, y + 21, 6, 5);
-  px('#f7f3e8', x + 6, y + 4, 11, 7);
-  px('#8d93a3', x + 8, y + 6, 7, 1);
-  px('#8d93a3', x + 8, y + 8, 5, 1);
-  px('#39414f', x + 44, y + 1, 14, 9);
-  px('#c3cad6', x + 50, y + 4, 2, 2);
+  rounded(px, '#0a0b1c', 4, 34, 104, 9, 4);
+  solid(px, { light: '#3d4280', base: '#23264f', shade: '#14162f' }, 8, 14, 96, 26, 5);
+  solid(px, { light: '#8f95e0', base: '#50559a', shade: '#2f3368' }, 2, 2, 108, 18, 7);
+  px(NEON.cyan, 10, 19, 92, 1);
+  // Partitura digital, no centro
+  solid(px, SHELL, 40, 4, 32, 12, 2);
+  px(SCREEN, 42, 6, 27, 7);
+  for (const y of [7, 9, 11]) px('#3d4590', 43, y, 25, 1);
+  for (const [x, y] of [[45, 8], [50, 6], [55, 9], [60, 7], [65, 8]]) { px(NEON.cyan, x, y, 2, 2); px(NEON.cyan, x + 1, y - 1, 1, 2); }
+  // Botões e controles
+  PALETTES.slice(0, 4).forEach(({ base, light }, i) => {
+    solid(px, { light, base, shade: '#14162f' }, 12 + i * 6, 8, 4, 5, 1);
+    px('#2f3368', 78 + i * 6, 5, 2, 11);
+    px(base, 77 + i * 6, 6 + ((i * 5) % 7), 4, 3);
+  });
+  // Emblema na frente
+  rounded(px, '#14162f', 36, 24, 40, 12, 3);
+}
+
+// ── Iluminação e partes animadas ──
+
+function glow(target, color, x, y, radius, strength = 1, squash = 1) {
+  target.save();
+  target.translate(x, y);
+  target.scale(1, squash);
+  const gradient = target.createRadialGradient(0, 0, 0, 0, 0, radius);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  target.globalAlpha = strength;
+  target.fillStyle = gradient;
+  target.fillRect(-radius, -radius, radius * 2, radius * 2);
+  target.restore();
+}
+
+function paintLights(target) {
+  target.fillStyle = '#000';
+  target.fillRect(0, 0, WORLD_W, WORLD_H);
+  target.globalCompositeOperation = 'lighter';
+  glow(target, '#4a35c8', PODIUM.x, PODIUM.y - 10, 150, 0.6, 0.75);
+  glow(target, '#1f5bff', PODIUM.x, PODIUM.y, 90, 0.4, 0.7);
+  for (const { light } of Object.values(STATIONS)) glow(target, light.color, light.x, light.y, 105, 0.3, 0.7);
+  glow(target, '#3a2f8f', 288, 276, 130, 0.45, 0.5);
+  glow(target, NEON.cyan, 288, WORLD_H, 50, 0.35, 0.6);
+}
+
+const DIGIT_ROWS = {
+  0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'],
+  2: ['###', '..#', '###', '#..', '###'], 3: ['###', '..#', '.##', '..#', '###'],
+  4: ['#.#', '#.#', '###', '..#', '..#'], 5: ['###', '#..', '###', '..#', '###'],
+  6: ['###', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'],
+  8: ['###', '#.#', '###', '#.#', '###'], 9: ['###', '#.#', '###', '..#', '###'],
+};
+
+function drawAnimatedProps(target, inUse) {
+  const px = painter(target);
+  const blink = Math.floor(clock * 2);
+
+  // Relógio com a hora real
+  const now = new Date();
+  const time = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  [...time].forEach((digit, i) => {
+    const left = 375 + i * 4 + (i > 1 ? 3 : 0);
+    DIGIT_ROWS[digit].forEach((row, y) => [...row].forEach((dot, x) => { if (dot === '#') px('#ff8db5', left + x, 14 + y); }));
+  });
+  if (blink % 2) { px('#ff8db5', 383, 15); px('#ff8db5', 383, 17); }
+
+  // Estrelas da janela
+  for (let i = 0; i < 9; i++) {
+    if ((blink + i * 3) % 7 < 2) px('#ffffff', 412 + ((i * 37) % 110), 9 + ((i * 11) % 14));
+  }
+  drawGlobe(px, 468, 38);
+  // Tela ao lado do globo
+  for (let i = 0; i < 6; i++) px('#4fc3ff', 501 + i * 2, 50 - Math.round(2 + 2 * Math.sin(clock * 2 + i)), 1, Math.round(2 + 2 * Math.sin(clock * 2 + i)) + 1);
+
+  // Luzes dos servidores: piscam mais quando o terminal trabalha
+  const pace = inUse.has('terminal') ? 9 : 2;
+  for (let unit = 0; unit < 7; unit++) {
+    for (let led = 0; led < 3; led++) {
+      const isOn = noise(unit * 3 + led, Math.floor(clock * pace + led)) > 0.45;
+      px(isOn ? ['#3dffb5', '#29e7ff', '#ffcb3d'][led] : '#14163a', 536 + led * 3, 243 + unit * 8, 2, 2);
+    }
+  }
+  drawDeskScreens(px, 48, 284, ['#3dffb5', '#ffcb3d', '#c583ff'], inUse.has('workbench'));
+  drawDeskScreens(px, 408, 284, ['#5ff2ff', '#3dffb5', '#5ff2ff'], inUse.has('terminal'));
+
+  // Fliperama: a bola vai e volta
+  const ball = Math.abs(((clock * 14) % 28) - 14);
+  px('#29e7ff', 540, 146 + Math.round(ball / 2), 1, 4);
+  px('#ff8db5', 556, 149 - Math.round(ball / 3), 1, 4);
+  px('#ffffff', 541 + Math.round(ball), 148 + Math.round(3 * Math.sin(clock * 3)), 2, 2);
+
+  // Vapor do café
+  for (let i = 0; i < 3; i++) {
+    const rise = (clock * 5 + i * 4) % 12;
+    target.globalAlpha = 0.6 * (1 - rise / 12);
+    px('#ffffff', 23 + Math.round(Math.sin(rise + i)), 136 - Math.round(rise), 1, 2);
+  }
+  target.globalAlpha = 1;
+}
+
+function drawGlobe(px, x, y) {
+  const radius = 9;
+  ellipse(px, '#0c3a8a', x, y, radius, radius);
+  // Meridianos girando: a posição horizontal segue o cosseno do ângulo
+  for (let i = 0; i < 4; i++) {
+    const angle = (clock * 0.8 + (i * Math.PI) / 4) % Math.PI;
+    for (let dy = -radius + 1; dy < radius; dy++) {
+      const half = Math.sqrt(radius ** 2 - dy ** 2);
+      px('#4fc3ff', Math.round(x + Math.cos(angle) * half), y + dy);
+    }
+  }
+  for (const dy of [-4, 0, 4]) {
+    const half = Math.round(Math.sqrt(radius ** 2 - dy ** 2));
+    px('#94dcff', x - half, y + dy, half * 2, 1);
+  }
+  ellipseRing(px, '#a5fbff', x, y, radius, radius);
+}
+
+// Telas na frente das bancadas: o texto só rola enquanto alguém trabalha nelas.
+function drawDeskScreens(px, x, y, colors, isActive) {
+  const scroll = isActive ? Math.floor(clock * 6) : 0;
+  for (let screen = 0; screen < 3; screen++) {
+    const left = x + 6 + screen * 38;
+    px('#05050f', left, y, 32, 20);
+    px('#0a1030', left + 1, y + 1, 30, 18);
+    for (let line = 0; line < 5; line++) {
+      const seed = line + scroll + screen * 20;
+      const indent = Math.floor(noise(seed, 3) * 3) * 3;
+      const color = colors[Math.floor(noise(seed, 8) * colors.length)];
+      const width = 6 + Math.floor(noise(seed, 4) * 14);
+      px(isActive ? color : mix(color, '#0a1030', 0.55), left + 3 + indent, y + 3 + line * 3, width, 1);
+    }
+    if (isActive && Math.floor(clock * 4) % 2) px('#ffffff', left + 26, y + 15, 2, 2);
+  }
+}
+
+// Pulsos que levam o trabalho da estação até o maestro.
+function drawCircuitPulses(target, station) {
+  const px = painter(target);
+  const { color } = STATIONS[station].light;
+  const points = CIRCUITS[station].toReversed();
+  tracePath(points, (x, y, step) => {
+    const phase = (step - clock * 60) % 36;
+    const distance = phase < 0 ? phase + 36 : phase;
+    if (distance > 9) return;
+    px(distance > 6 ? '#ffffff' : color, x, y, 2, 2);
+  });
 }
 
 // ───────────────────────── 5. Bots ─────────────────────────
@@ -720,10 +1336,19 @@ function ensureBot(world, event) {
   let bot = world.bots.get(event.agentId);
   if (!bot || bot.leaving) {
     bot = createBot(event.agentId, event.agentType, event.ts);
+    bot.name = uniqueName(world, bot);
     world.bots.set(bot.id, bot);
     goHome(world, bot);
   }
   return bot;
+}
+
+// Dois bots na mesma cena podem sortear o mesmo nome: o segundo vira "Pixel 2".
+function uniqueName(world, bot) {
+  const taken = new Set([...world.bots.values()].filter((other) => other.id !== bot.id).map((other) => other.name));
+  let name = bot.name;
+  for (let i = 2; taken.has(name); i++) name = `${bot.name} ${i}`;
+  return name;
 }
 
 function say(world, bot, icon, text) {
@@ -834,12 +1459,17 @@ function updateWorld(world, dt) {
 
 // ───────────────────────── 7. Desenho da cena ─────────────────────────
 
+// O escritório é montado no tamanho original em "art" e depois ampliado de uma vez, o que mantém
+// todos os pixels do mesmo tamanho. Os textos vão direto na tela, para ficarem nítidos.
 const canvas = document.getElementById('office');
 const ctx = canvas.getContext('2d');
+const [artLayer, art] = createLayer(WORLD_W, WORLD_H);
+const logo = Object.assign(new Image(), { src: '/logo.png' });
 const FONT = '"Cascadia Mono", Consolas, Menlo, monospace, "Segoe UI Emoji"';
-let zoom = 3;
+const HIGHLIGHT = '#ffffff';
+let zoom = 2;
 
-// Usa a maior ampliação que cabe na tela, até 4x, em passos de meio para manter os pixels nítidos.
+// Usa a maior ampliação que cabe na tela, até 4x, em passos de meio.
 function fitCanvas() {
   const { clientWidth, clientHeight } = document.getElementById('stage');
   const narrow = matchMedia('(max-width: 860px)').matches;
@@ -853,26 +1483,210 @@ function fitCanvas() {
 }
 
 function drawScene(world) {
-  ctx.setTransform(canvas.width / WORLD_W, 0, 0, canvas.height / WORLD_H, 0, 0);
-  ctx.imageSmoothingEnabled = false;
+  const bots = world ? [...world.bots.values()] : [];
+  const inUse = new Set(bots.filter((bot) => stateOf(bot) === 'working' && bot.target).map((bot) => bot.target));
+
+  drawArt(world, bots, inUse);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.drawImage(background, 0, 0);
-  if (!world) return drawEmptyMessage();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(artLayer, 0, 0, canvas.width, canvas.height);
 
-  drawStations(world);
-
-  const bots = [...world.bots.values()];
-  const items = bots.map((bot) => ({ baseline: bot.pos.y, draw: () => drawBot(bot) }));
-  items.push({ baseline: 8.9 * TILE, draw: () => paintMaestroDesk(painter(ctx)) });
-  items.sort((a, b) => a.baseline - b.baseline).forEach((item) => item.draw());
-
-  for (const bot of bots) drawStatusIcon(bot);
-  drawDelegations(world);
+  ctx.setTransform(canvas.width / WORLD_W, 0, 0, canvas.height / WORLD_H, 0, 0);
+  if (!world) return drawWelcome();
+  for (const station of Object.values(STATIONS)) {
+    drawPlate(`${station.icon} ${station.label}`, station.light.x, station.labelY, { size: 7, color: station.light.color });
+  }
   for (const bot of bots) drawName(bot);
+  for (const bot of bots) drawStatusIcon(bot);
   drawBubbles(world);
 }
 
-function drawText(text, x, y, { size = 5, color = '#fff', align = 'center', bold = false } = {}) {
+// ── Camada de pixel-art ──
+
+function drawArt(world, bots, inUse) {
+  art.globalAlpha = 1;
+  art.drawImage(background, 0, 0);
+  drawAnimatedProps(art, inUse);
+  for (const station of inUse) {
+    drawCircuitPulses(art, station);
+    drawStationHighlight(station);
+  }
+  for (const bot of bots) if (!bot.isMaestro) drawFloorRing(bot);
+
+  const items = bots.map((bot) => ({ baseline: bot.pos.y, draw: () => drawBot(bot) }));
+  items.push({ baseline: 210, draw: () => art.drawImage(maestroDesk, MAESTRO_POS.x - 56, 172) });
+  items.sort((a, b) => a.baseline - b.baseline).forEach((item) => item.draw());
+
+  art.globalCompositeOperation = 'screen';
+  art.drawImage(lights, 0, 0);
+  for (const station of inUse) {
+    const { color, x, y } = STATIONS[station].light;
+    glow(art, color, x, y, 95, 0.28 + 0.08 * Math.sin(clock * 4), 0.7);
+  }
+  if (world) drawBatonGlow(world.bots.get(MAESTRO_ID));
+  art.globalCompositeOperation = 'source-over';
+
+  if (world) drawDelegations(world);
+}
+
+function drawStationHighlight(station) {
+  const { area: [col, row, w, h], light: { color } } = STATIONS[station];
+  const px = painter(art);
+  const left = col * TILE - 4;
+  const top = row * TILE + 1;
+  const right = (col + w) * TILE + 3;
+  const bottom = (row + h) * TILE + 2;
+  art.globalAlpha = 0.7 + 0.3 * Math.sin(clock * 5);
+  for (const [x, y, stepX, stepY] of [[left, top, 1, 1], [right, top, -1, 1], [left, bottom, 1, -1], [right, bottom, -1, -1]]) {
+    px(color, stepX > 0 ? x : x - 11, stepY > 0 ? y : y - 1, 12, 2);
+    px(color, stepX > 0 ? x : x - 1, stepY > 0 ? y : y - 11, 2, 12);
+  }
+  art.globalAlpha = 1;
+}
+
+// O anel de luz sob cada bot, como no logo.
+const ringCache = new Map();
+function getRing(color) {
+  if (!ringCache.has(color)) {
+    const [layer, target] = createLayer(48, 24);
+    glow(target, color, 24, 12, 23, 0.55, 0.5);
+    ellipse(painter(target), 'rgba(5, 5, 15, .55)', 24, 12, 14, 5);
+    ellipseRing(painter(target), color, 23, 12, 16, 7, 2);
+    ellipseRing(painter(target), '#ffffff', 24, 12, 16, 7, 1);
+    ellipseRing(painter(target), color, 24, 13, 16, 7, 1);
+    ringCache.set(color, layer);
+  }
+  return ringCache.get(color);
+}
+
+function drawFloorRing(bot) {
+  const state = stateOf(bot);
+  const pulse = 0.75 + 0.25 * Math.sin((clock + bot.phase) * 3);
+  art.globalAlpha = opacityOf(bot, state) * (state === 'sleeping' ? 0.35 : pulse);
+  art.drawImage(getRing(bot.palette.glow), Math.round(bot.pos.x) - 24, Math.round(bot.pos.y) - 13);
+  art.globalAlpha = 1;
+}
+
+function opacityOf(bot, state) {
+  // Quem sai desaparece aos poucos ao chegar perto da porta.
+  if (bot.leaving && bot.leaving.wave <= 0) return Math.max(0.1, Math.min(1, bot.path.length / 3));
+  return state === 'sleeping' ? 0.7 : 1;
+}
+
+function poseOf(bot, state) {
+  const t = clock + bot.phase;
+  if (state === 'leaving' && bot.leaving.wave > 0) return `wave${Math.floor(t * 6) % 2}`;
+  if (bot.path.length) return `walk${Math.floor(t * 8) % 4}`;
+  if (state === 'working') return `work${Math.floor(t * 5) % 2}`;
+  return 'stand';
+}
+
+function faceOf(bot, state) {
+  const isBlinking = (clock + bot.phase) % 4 < 0.14;
+  if (state === 'sleeping') return 'sleep';
+  if (state === 'waiting') return 'alert';
+  if (state === 'working') return bot.target ?? 'gear';
+  if (state === 'done' || state === 'leaving') return 'happy';
+  if (isBlinking) return 'blink';
+  return bot.isMaestro ? 'happy' : 'eyes';
+}
+
+function facingOf(bot, state) {
+  // Quem trabalha de costas se vira de vez em quando, mostrando na tela o que está fazendo.
+  const isLookingBack = state === 'working' && bot.facing === 'up' && (clock + bot.phase) % 4 > 2.2;
+  return isLookingBack ? 'down' : bot.facing;
+}
+
+function drawBot(bot) {
+  const state = stateOf(bot);
+  const facing = facingOf(bot, state);
+  const mirrored = facing === 'left';
+  const sprite = getSprite(bot, mirrored ? 'right' : facing, poseOf(bot, state), faceOf(bot, state));
+  const x = Math.round(bot.pos.x);
+  const y = Math.round(bot.pos.y);
+  const isFloating = state === 'idle' || state === 'done';
+  const lift = isFloating ? Math.round(1 + Math.sin((clock + bot.phase) * 2.5)) : 0;
+
+  if (bot.id === selectedBotId) drawSelection(x, y);
+  art.save();
+  art.globalAlpha = opacityOf(bot, state);
+  art.translate(x, y - SPRITE_FEET - lift);
+  if (mirrored) art.scale(-1, 1);
+  art.drawImage(sprite, -SPRITE_W / 2, 0);
+  art.restore();
+}
+
+function drawSelection(x, y) {
+  const px = painter(art);
+  const bounce = Math.round(2 * Math.sin(clock * 6));
+  for (let i = 0; i < 5; i++) px(HIGHLIGHT, x - 5 + i, y - SPRITE_H - 13 + i + bounce, 10 - i * 2, 1);
+  ellipseRing(px, HIGHLIGHT, x - 1, y - 1, 20, 9, 2);
+}
+
+function drawBatonGlow(maestro) {
+  const isConducting = stateOf(maestro) === 'working';
+  const { x, y } = maestro.pos;
+  glow(art, NEON.cyan, x + 14, y - 24, isConducting ? 30 : 20, isConducting ? 0.8 : 0.45);
+  if (!isConducting) return;
+  // Faíscas quadradas subindo, como as do logo
+  const px = painter(art);
+  for (let i = 0; i < 9; i++) {
+    const life = (clock * 0.6 + i / 9) % 1;
+    art.globalAlpha = 1 - life;
+    const size = i % 3 ? 2 : 3;
+    px(i % 2 ? NEON.cyan : '#8f7bff', Math.round(x + 14 + Math.sin(i * 2.4) * (8 + life * 34)), Math.round(y - 26 - life * 34 + Math.cos(i) * 6), size, size);
+  }
+  art.globalAlpha = 1;
+}
+
+// Linha tracejada com um envelope (delegação) ou um ✓ (devolução) viajando por ela.
+function drawDelegations(world) {
+  const px = painter(art);
+  const maestro = world.bots.get(MAESTRO_ID);
+  const chest = ({ pos }) => [Math.round(pos.x), Math.round(pos.y) - 14];
+  for (const { botId, bornAt, returning } of world.delegations) {
+    const bot = world.bots.get(botId);
+    if (!bot) continue;
+    const progress = (clock - bornAt) / DELEGATION_LIFE;
+    const [from, to] = returning ? [chest(bot), chest(maestro)] : [chest(maestro), chest(bot)];
+    const color = returning ? '#3dffb5' : NEON.cyan;
+
+    art.globalAlpha = Math.min(1, (1 - progress) * 3);
+    tracePath([from, to], (x, y, step) => {
+      if ((step - Math.floor(clock * 30) + 10_000) % 10 < 6) { px(INK, x - 1, y - 1, 4, 4); }
+    });
+    tracePath([from, to], (x, y, step) => {
+      if ((step - Math.floor(clock * 30) + 10_000) % 10 < 6) px(color, x, y, 2, 2);
+    });
+
+    const travel = Math.min(1, progress * 1.5);
+    const x = Math.round(from[0] + (to[0] - from[0]) * travel);
+    const y = Math.round(from[1] + (to[1] - from[1]) * travel);
+    glow(art, color, x, y, 18, 0.7);
+    if (returning) drawCheckToken(px, x, y);
+    else drawEnvelope(px, x, y);
+    art.globalAlpha = 1;
+  }
+}
+
+function drawEnvelope(px, x, y) {
+  px(INK, x - 9, y - 6, 18, 13);
+  px(SHELL.light, x - 8, y - 5, 16, 11);
+  for (let i = 0; i < 6; i++) { px(SHELL.shade, x - 8 + i, y - 5 + i, 2, 1); px(SHELL.shade, x + 6 - i, y - 5 + i, 2, 1); }
+  px(NEON.violet, x - 2, y, 4, 3);
+}
+
+function drawCheckToken(px, x, y) {
+  rounded(px, INK, x - 9, y - 8, 18, 17, 6);
+  rounded(px, '#12a870', x - 8, y - 7, 16, 15, 5);
+  for (let i = 0; i < 3; i++) px('#ffffff', x - 5 + i, y + i, 2, 2);
+  for (let i = 0; i < 6; i++) px('#ffffff', x - 2 + i, y + 2 - i, 2, 2);
+}
+
+// ── Textos ──
+
+function drawText(text, x, y, { size = 7.5, color = '#fff', align = 'center', bold = false } = {}) {
   ctx.font = `${bold ? '700 ' : ''}${size}px ${FONT}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
@@ -880,120 +1694,50 @@ function drawText(text, x, y, { size = 5, color = '#fff', align = 'center', bold
   ctx.fillText(text, x, y);
 }
 
-function drawPlate(text, x, y, options) {
-  ctx.font = `${options?.size ?? 5}px ${FONT}`;
-  const width = ctx.measureText(text).width + 5;
-  ctx.fillStyle = 'rgba(23, 22, 31, .8)';
-  ctx.fillRect(x - width / 2, y - 4, width, 8);
-  drawText(text, x, y, options);
+function drawPlate(text, x, y, options = {}) {
+  const size = options.size ?? 7.5;
+  ctx.font = `${size}px ${FONT}`;
+  const width = ctx.measureText(text).width + 8;
+  ctx.fillStyle = 'rgba(5, 5, 15, .82)';
+  ctx.fillRect(x - width / 2, y - size / 2 - 2, width, size + 4);
+  drawText(text, x, y + 0.5, options);
 }
 
-function drawEmptyMessage() {
-  drawPlate('Nenhum evento ainda. Use o Claude Code ou rode: node simulate.js', WORLD_W / 2, WORLD_H / 2, { size: 7 });
-}
-
-function drawStations(world) {
-  const inUse = new Set([...world.bots.values()].filter((bot) => stateOf(bot) === 'working').map((bot) => bot.target));
-  for (const [id, { icon, label, area: [col, row, w, h], face }] of Object.entries(STATIONS)) {
-    const centerX = (col + w / 2) * TILE;
-    if (inUse.has(id)) {
-      ctx.strokeStyle = '#ffc857';
-      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(clock * 5);
-      ctx.strokeRect(col * TILE - 1.5, row * TILE + (face === 'down' ? -4.5 : 1.5), w * TILE + 3, h * TILE - 2);
-      ctx.globalAlpha = 1;
-    }
-    drawPlate(`${icon} ${label}`, centerX, face === 'down' ? (row + 1.5) * TILE : 5);
+function drawWelcome() {
+  ctx.fillStyle = 'rgba(2, 2, 10, .86)';
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  if (logo.complete && logo.naturalWidth) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.globalCompositeOperation = 'lighten'; // o fundo preto do logo se funde ao da tela
+    ctx.drawImage(logo, WORLD_W / 2 - 195, 22, 390, 260);
+    ctx.globalCompositeOperation = 'source-over';
   }
-}
-
-function poseOf(bot, state) {
-  const t = clock + bot.phase;
-  if (state === 'leaving' && bot.leaving.wave > 0) return `wave${Math.floor(t * 6) % 2}`;
-  if (bot.path.length) return `walk${Math.floor(t * 8) % 4}`;
-  if (state === 'working') return `work${Math.floor(t * 6) % 2}`;
-  return 'stand';
-}
-
-function drawBot(bot) {
-  const state = stateOf(bot);
-  const mirrored = bot.facing === 'left';
-  const sprite = getSprite(bot, mirrored ? 'right' : bot.facing, poseOf(bot, state));
-  const t = clock + bot.phase;
-  const float = state === 'idle' || state === 'done' ? Math.round(Math.sin(t * 2.5)) : 0;
-  const x = Math.round(bot.pos.x);
-  const y = Math.round(bot.pos.y);
-
-  // Quem sai desaparece aos poucos ao chegar perto da porta.
-  if (bot.leaving && bot.leaving.wave <= 0) ctx.globalAlpha = Math.max(0.1, Math.min(1, bot.path.length / 3));
-  if (state === 'sleeping') ctx.globalAlpha = 0.6;
-
-  ctx.fillStyle = 'rgba(20, 14, 24, .3)';
-  ctx.fillRect(x - 6, y - 1, 12, 3);
-  if (bot.id === selectedBotId) {
-    ctx.strokeStyle = '#ffc857';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x - 10.5, y - SPRITE_H - 2.5, 21, SPRITE_H + 6);
-  }
-
-  ctx.save();
-  ctx.translate(x, y - SPRITE_H + 1 + float - (float > 0 ? 1 : 0));
-  if (mirrored) ctx.scale(-1, 1);
-  ctx.drawImage(sprite, -SPRITE_W / 2, 0);
-  ctx.restore();
-  ctx.globalAlpha = 1;
+  drawText('Nenhum evento ainda', WORLD_W / 2, 304, { size: 11, bold: true });
+  drawText('Use o Claude Code ou rode: node simulate.js', WORLD_W / 2, 321, { size: 8.5, color: '#a9abd6' });
 }
 
 function drawStatusIcon(bot) {
   const state = stateOf(bot);
-  const x = bot.pos.x + 10;
-  const y = bot.pos.y - SPRITE_H - 1;
+  const x = bot.pos.x + 19;
+  const y = bot.pos.y - SPRITE_H + 4;
   if (state === 'waiting' && Math.floor(clock * 3) % 2 === 0) {
-    ctx.fillStyle = OUTLINE;
-    ctx.fillRect(x - 4, y - 5, 8, 11);
-    drawText('!', x, y + 0.5, { size: 10, color: '#ffc857', bold: true });
+    ctx.fillStyle = INK;
+    ctx.fillRect(x - 6, y - 8, 12, 16);
+    ctx.fillStyle = '#ffcb3d';
+    ctx.fillRect(x - 5, y - 7, 10, 14);
+    drawText('!', x, y + 0.5, { size: 13, color: INK, bold: true });
   }
-  if (state === 'done') drawText('✓', x, y + 2, { size: 9, color: '#7bd88f', bold: true });
+  if (state === 'done') drawText('✓', x, y + 2, { size: 13, color: '#3dffb5', bold: true });
   if (state === 'sleeping') {
     const step = Math.floor(clock * 1.5) % 3;
-    drawText('zZz'.slice(0, step + 1), x + 3, y - step, { size: 7, color: '#cfe3ff', bold: true });
+    drawText('zZz'.slice(0, step + 1), x + 3, y - step, { size: 10, color: '#cfe3ff', bold: true });
   }
 }
 
 function drawName(bot) {
-  const y = bot.isMaestro ? 8 * TILE + 13 : bot.pos.y + 6;
-  drawPlate(bot.name, bot.pos.x, y, { color: bot.id === selectedBotId ? '#ffc857' : '#fff' });
-}
-
-// Linha tracejada com um envelope (delegação) ou um ✓ (devolução) viajando por ela.
-function drawDelegations(world) {
-  const maestro = world.bots.get(MAESTRO_ID);
-  for (const { botId, bornAt, returning } of world.delegations) {
-    const bot = world.bots.get(botId);
-    if (!bot) continue;
-    const progress = (clock - bornAt) / DELEGATION_LIFE;
-    const chest = ({ pos }) => ({ x: pos.x, y: pos.y - 9 });
-    const [from, to] = returning ? [chest(bot), chest(maestro)] : [chest(maestro), chest(bot)];
-
-    ctx.globalAlpha = Math.min(1, (1 - progress) * 3);
-    ctx.strokeStyle = returning ? '#7bd88f' : '#ffc857';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 3]);
-    ctx.lineDashOffset = -clock * 20;
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.lineTo(to.x, to.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.lineWidth = 1;
-
-    const travel = Math.min(1, progress * 1.5);
-    const x = from.x + (to.x - from.x) * travel;
-    const y = from.y + (to.y - from.y) * travel;
-    ctx.fillStyle = OUTLINE;
-    ctx.fillRect(x - 6, y - 5, 12, 10);
-    drawText(returning ? '✓' : '📨', x, y + 0.5, { size: 7, color: '#7bd88f', bold: true });
-    ctx.globalAlpha = 1;
-  }
+  const y = bot.isMaestro ? 202 : bot.pos.y + 11;
+  drawPlate(bot.name, bot.pos.x, y, { color: bot.id === selectedBotId ? HIGHLIGHT : bot.palette.glow, bold: bot.id === selectedBotId });
 }
 
 function wrapText(text, maxWidth) {
@@ -1006,54 +1750,69 @@ function wrapText(text, maxWidth) {
   return lines;
 }
 
-const overlaps = (a, b) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1;
+const overlaps = (a, b) => a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y < b.y + b.h + 2 && b.y < a.y + a.h + 2;
 
-// Primeira posição livre: sobe a partir do bot e, se não couber, tenta abaixo dele.
-function placeBubble(bot, w, h, placed) {
-  const x = Math.max(2, Math.min(WORLD_W - w - 2, bot.pos.x - w / 2));
-  const above = bot.pos.y - SPRITE_H - 6 - h;
-  const below = bot.pos.y + 12;
+// Procura um lugar perto do bot que não cubra outro balão nem outro bot. Se não houver, aceita cobrir
+// um bot, mas nunca outro balão.
+function placeBubble(bot, w, h, bubbles, bodies) {
+  const clampX = (x) => Math.max(4, Math.min(WORLD_W - w - 4, x));
+  const columns = [-w / 2, -w + 14, -14].map((offset) => clampX(bot.pos.x + offset));
+  const above = Math.max(2, bot.pos.y - SPRITE_H - 7 - h);
   const candidates = [];
-  for (let y = above; y >= 1; y -= 3) candidates.push(y);
-  for (let y = below; y <= WORLD_H - h - 1; y += 3) candidates.push(y);
-
-  const y = candidates.find((top) => !placed.some((box) => overlaps(box, { x, y: top, w, h })));
-  return { x, y: y ?? Math.max(1, above), w, h };
+  for (let distance = 0; distance < WORLD_H; distance += 4) {
+    // Embaixo do bot só vale quando em cima ficaria longe demais
+    const below = distance >= 60 ? bot.pos.y + 20 + distance - 60 : Infinity;
+    for (const y of [above - distance, below]) {
+      if (y < 2 || y > WORLD_H - h - 2) continue;
+      for (const x of columns) candidates.push({ x, y, w, h });
+    }
+  }
+  const isFree = (box, obstacles) => !obstacles.some((other) => overlaps(box, other));
+  return candidates.find((box) => isFree(box, bubbles) && isFree(box, bodies))
+    ?? candidates.find((box) => isFree(box, bubbles))
+    ?? { x: columns[0], y: above, w, h };
 }
 
 function drawBubbles(world) {
-  const size = 5.5;
-  const lineHeight = 7;
+  const size = 8;
+  const lineHeight = 10.5;
   const placed = [];
+  const bodies = [...world.bots.values()].map(({ pos }) => ({ x: pos.x - 15, y: pos.y - SPRITE_H, w: 30, h: SPRITE_H }));
   // Dos mais novos para os mais antigos: o balão recente fica junto do bot.
   for (const bubble of world.bubbles.toReversed()) {
     const bot = world.bots.get(bubble.botId);
     if (!bot) continue;
     ctx.font = `${size}px ${FONT}`;
-    const lines = wrapText(`${bubble.icon} ${bubble.text}`, 104);
-    const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 8;
-    const h = lines.length * lineHeight + 5;
-    const box = placeBubble(bot, w, h, placed);
+    const lines = wrapText(`${bubble.icon} ${bubble.text}`, 156);
+    const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 12;
+    const h = lines.length * lineHeight + 6;
+    const box = placeBubble(bot, w, h, placed, bodies);
     placed.push(box);
 
     const age = clock - bubble.bornAt;
-    ctx.globalAlpha = Math.min(1, age * 8, (BUBBLE_LIFE - age) * 3);
-    ctx.fillStyle = OUTLINE;
-    ctx.fillRect(box.x, box.y - 1, box.w, box.h + 2);
-    ctx.fillRect(box.x - 1, box.y, box.w + 2, box.h);
-    ctx.fillStyle = '#fffaf0';
-    ctx.fillRect(box.x, box.y, box.w, box.h);
-
-    // Rabinho apontando para o bot
-    const isAbove = box.y < bot.pos.y - SPRITE_H;
-    const tailX = Math.max(box.x + 4, Math.min(box.x + box.w - 4, bot.pos.x));
-    ctx.fillRect(tailX - 1.5, isAbove ? box.y + box.h : box.y - 3, 3, 3);
-
+    ctx.globalAlpha = Math.max(0, Math.min(1, age * 8, (BUBBLE_LIFE - age) * 3));
+    drawBubbleBox(box, bot);
     lines.forEach((line, i) => {
-      drawText(line, box.x + 4, box.y + 6 + i * lineHeight, { size, color: '#2a2438', align: 'left' });
+      drawText(line, box.x + 6, box.y + 3.5 + lineHeight * (i + 0.5), { size, color: '#15163a', align: 'left' });
     });
     ctx.globalAlpha = 1;
   }
+}
+
+// Balão com cantos em degrau, contorno na cor do bot e um rabinho apontando para ele.
+function drawBubbleBox({ x, y, w, h }, bot) {
+  const isAbove = y < bot.pos.y - SPRITE_H;
+  const tailX = Math.max(x + 8, Math.min(x + w - 8, bot.pos.x));
+  const tailY = isAbove ? y + h : y - 4;
+  const box = (color, grow) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x - grow, y - grow + 2, w + grow * 2, h + grow * 2 - 4);
+    ctx.fillRect(x - grow + 2, y - grow, w + grow * 2 - 4, h + grow * 2);
+    ctx.fillRect(tailX - 2 - grow, tailY - (isAbove ? 0 : grow), 4 + grow * 2, 4 + grow);
+  };
+  box(INK, 2.5);
+  box(bot.palette.glow, 1.5);
+  box('#ffffff', 0);
 }
 
 // ───────────────────────── 8. Painel lateral ─────────────────────────
@@ -1112,8 +1871,8 @@ function renderAgents(world) {
   const signature = JSON.stringify([world?.id, selectedBotId, bots.map((bot) => [bot.id, stateOf(bot), bot.task])]);
   renderIfChanged(ui.agents, signature, () => bots.map((bot) => {
     const state = STATE_LABELS[stateOf(bot)];
-    const portrait = el('canvas', { width: SPRITE_W, height: SPRITE_H });
-    portrait.getContext('2d').drawImage(getSprite(bot, 'down', 'stand'), 0, 0);
+    const portrait = el('canvas', { width: SPRITE_W, height: 25 }); // só a cabeça
+    portrait.getContext('2d').drawImage(getSprite(bot, 'down', 'stand', 'happy'), 0, 0);
 
     const label = el('span', { className: 'state', textContent: state });
     label.dataset.state = state;
@@ -1146,7 +1905,7 @@ canvas.addEventListener('click', (click) => {
   const y = click.offsetY / zoom;
   const hit = [...(currentWorld()?.bots.values() ?? [])]
     .sort((a, b) => b.pos.y - a.pos.y)
-    .find(({ pos }) => Math.abs(pos.x - x) <= 10 && y >= pos.y - SPRITE_H && y <= pos.y + 10);
+    .find(({ pos }) => Math.abs(pos.x - x) <= 17 && y >= pos.y - SPRITE_H && y <= pos.y + 16);
   if (hit) selectBot(hit.id);
 });
 

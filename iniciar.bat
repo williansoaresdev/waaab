@@ -1,9 +1,9 @@
 @echo off
-rem Liga o Agent Office e abre a pagina no navegador.
+rem Liga o Waaab e abre a pagina no navegador.
 rem Para desligar, feche esta janela.
 
 chcp 65001 >nul
-title Agent Office
+title Waaab
 cd /d "%~dp0"
 
 where node >nul 2>nul
@@ -13,6 +13,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo Para desligar o Agent Office, feche esta janela.
+echo Para desligar o Waaab, feche esta janela.
 node server.js --open
 if errorlevel 1 pause
