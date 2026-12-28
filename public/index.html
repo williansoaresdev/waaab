@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Office</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #17161f;
+    --surface: #211f2d;
+    --line: #37344a;
+    --text: #ece8f5;
+    --muted: #a49fb8;
+    --accent: #ffc857;
+    --ok: #7bd88f;
+    --bad: #ff7b72;
+    font: 14px/1.4 ui-monospace, Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 340px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 16px;
+    border-bottom: 2px solid var(--line);
+  }
+  h1 { margin: 0 auto 0 0; font-size: 18px; }
+  h2 { margin: 0; padding: 12px 16px 6px; font-size: 13px; color: var(--muted); }
+  button, select {
+    font: inherit;
+    color: inherit;
+    background: var(--surface);
+    border: 2px solid var(--line);
+    padding: 5px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover, select:hover { border-color: var(--muted); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  select { max-width: 280px; }
+
+  #status::before { content: "● "; color: var(--muted); }
+  #status.on::before { color: var(--ok); }
+  #status.off::before { color: var(--bad); }
+
+  main { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+  canvas { display: block; image-rendering: pixelated; }
+
+  aside {
+    display: grid;
+    grid-template-rows: auto minmax(90px, 45%) auto minmax(0, 1fr);
+    min-height: 0;
+    border-left: 2px solid var(--line);
+    background: var(--surface);
+  }
+  ul { margin: 0; padding: 0 8px 8px; list-style: none; overflow-y: auto; }
+  #agents button {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 0 10px;
+    align-items: center;
+    padding: 6px 8px;
+    border-color: transparent;
+    text-align: left;
+  }
+  #agents button:hover { border-color: var(--line); }
+  #agents button[aria-pressed="true"] { border-color: var(--accent); }
+  #agents canvas { width: 32px; height: 44px; }
+  #agents small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #agents .state { font-size: 12px; color: var(--muted); }
+  #agents .state[data-state="esperando"] { color: var(--accent); }
+  #agents .state[data-state="trabalhando"] { color: var(--ok); }
+  #log li { padding: 5px 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  #log li:first-child { border-top: 0; }
+  #log small { color: var(--muted); }
+  #log .tool_error { color: var(--bad); }
+  #log .notification { color: var(--accent); }
+
+  @media (max-width: 860px) {
+    body { height: auto; grid-template: auto auto auto / minmax(0, 1fr); }
+    aside { border: 0; border-top: 2px solid var(--line); grid-template-rows: none; }
+    ul { max-height: 45vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent Office</h1>
+  <span id="status" role="status">Conectando</span>
+  <select id="session" aria-label="Sessão"></select>
+  <button id="pause" type="button">Pausar</button>
+  <button id="clear" type="button">Limpar</button>
+</header>
+<main id="stage">
+  <canvas id="office" role="img" aria-label="Escritório com os agentes. A lista ao lado traz as mesmas informações em texto."></canvas>
+</main>
+<aside>
+  <h2>Agentes</h2>
+  <ul id="agents"></ul>
+  <h2>Últimos eventos</h2>
+  <ul id="log" tabindex="0" aria-label="Últimos eventos"></ul>
+</aside>
+
+<script>
+'use strict';
+
+// Índice deste arquivo:
+//   1. Configuração        4. Cenário           7. Desenho da cena
+//   2. Skins e sprites     5. Bots              8. Painel lateral
+//   3. Mapa e caminhos     6. Sessões e eventos 9. Conexão e laço principal
+//
+// Medidas em "pixels do mundo" (antes da ampliação), salvo indicação em contrário.
+
+// ───────────────────────── 1. Configuração ─────────────────────────
+
+const TILE = 16;
+const COLS = 24;
+const ROWS = 15;
+const WORLD_W = COLS * TILE;
+const WORLD_H = ROWS * TILE;
+
+const MAESTRO_ID = 'maestro';
+const WALK_SPEED = 100;            // pixels por segundo
+const MIN_VISIT = 1.4;             // segundos na estação, mesmo se a ferramenta for instantânea
+const BUBBLE_LIFE = 4;             // segundos
+const MAX_BUBBLES_PER_BOT = 2;
+const DELEGATION_LIFE = 2.2;       // segundos da linha tracejada
+const FAREWELL_TIME = 1.3;         // segundos acenando antes de ir embora
+const SLEEP_AFTER = 5 * 60_000;    // milissegundos sem eventos
+const LEAVE_AFTER = 15 * 60_000;
+const FOLLOW_SWITCH_AFTER = 30_000; // silêncio da sessão atual antes de o modo automático trocar
+const MAX_LOG = 200;
+
+// ───────────────────────── 2. Skins e sprites ─────────────────────────
+
+// Para criar uma skin, acrescente uma linha.
+//   head:      square | round | wide | dome | tv
+//   antenna:   single | double | bulb | dish | fin | spring | none
+//   accessory: headphones | tie | bowtie | scarf | glasses | cap | badge | backpack | none
+const SKINS = [
+  { head: 'square', antenna: 'single', accessory: 'tie' },
+  { head: 'round',  antenna: 'double', accessory: 'scarf' },
+  { head: 'tv',     antenna: 'double', accessory: 'bowtie' },
+  { head: 'dome',   antenna: 'bulb',   accessory: 'badge' },
+  { head: 'wide',   antenna: 'none',   accessory: 'headphones' },
+  { head: 'square', antenna: 'none',   accessory: 'cap' },
+  { head: 'round',  antenna: 'spring', accessory: 'glasses' },
+  { head: 'wide',   antenna: 'dish',   accessory: 'backpack' },
+  { head: 'dome',   antenna: 'fin',    accessory: 'headphones' },
+  { head: 'tv',     antenna: 'none',   accessory: 'scarf' },
+];
+
+// Cor do corpo, sombra e detalhe.
+const PALETTES = [
+  { body: '#5aa9e6', shade: '#2f6f9f', accent: '#ffd166' },
+  { body: '#ef6f6c', shade: '#a63d40', accent: '#fff1c1' },
+  { body: '#7bc86c', shade: '#3f8040', accent: '#f25f5c' },
+  { body: '#b58cf0', shade: '#7150a8', accent: '#8ef0d0' },
+  { body: '#f29e4c', shade: '#ac621f', accent: '#3a86c8' },
+  { body: '#55c9bd', shade: '#26827a', accent: '#ff8fab' },
+  { body: '#f08cc0', shade: '#a84f7f', accent: '#5b4b8a' },
+  { body: '#c3cad6', shade: '#7b8496', accent: '#e4572e' },
+];
+
+const MAESTRO_LOOK = {
+  skin: { head: 'square', antenna: 'none', accessory: 'crown' },
+  palette: { body: '#f4d35e', shade: '#b08a1e', accent: '#d1495b' },
+};
+
+const BOT_NAMES = [
+  'Pixel', 'Faísca', 'Biscoito', 'Parafuso', 'Chip', 'Pipoca', 'Bit', 'Turbo',
+  'Farol', 'Zunido', 'Cobre', 'Quark', 'Fusível', 'Tico', 'Nimbus', 'Lata',
+];
+
+const OUTLINE = '#1c1826';
+const VISOR = '#20283a';
+const EYE = '#9ff5ff';
+
+const SPRITE_W = 16;
+const SPRITE_H = 22;
+
+// FNV-1a: o mesmo id sempre produz o mesmo número, e portanto o mesmo bot.
+function hash(text) {
+  let value = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    value = Math.imul(value ^ text.charCodeAt(i), 0x01000193);
+  }
+  return value >>> 0;
+}
+
+function identityOf(agentId) {
+  if (agentId === MAESTRO_ID) return { name: 'Maestro', ...MAESTRO_LOOK };
+  const h = hash(agentId);
+  return {
+    name: BOT_NAMES[(h >>> 16) % BOT_NAMES.length],
+    skin: SKINS[h % SKINS.length],
+    palette: PALETTES[(h >>> 8) % PALETTES.length],
+  };
+}
+
+const spriteCache = new Map();
+
+// facing: down | up | right (a esquerda é a direita espelhada).
+// pose: stand | walk0..walk3 | work0 | work1 | wave0 | wave1
+function getSprite(identity, facing, pose) {
+  const { skin, palette } = identity;
+  const key = [skin.head, skin.antenna, skin.accessory, palette.body, facing, pose].join();
+  if (!spriteCache.has(key)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = SPRITE_W;
+    canvas.height = SPRITE_H;
+    paintBot(canvas.getContext('2d'), skin, palette, facing, pose);
+    spriteCache.set(key, canvas);
+  }
+  return spriteCache.get(key);
+}
+
+function painter(ctx) {
+  return (color, x, y, w = 1, h = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+}
+
+function paintBot(ctx, skin, palette, facing, pose) {
+  const px = painter(ctx);
+  paintLegs(px, palette, facing, pose);
+  if (skin.accessory === 'backpack' && facing !== 'up') paintBackpack(px, palette, facing);
+  paintBody(px, palette, facing, pose);
+  paintAntenna(px, skin.antenna, palette);
+  paintHead(px, skin.head, palette, facing);
+  paintAccessory(px, skin, palette, facing);
+}
+
+function paintLegs(px, { shade }, facing, pose) {
+  // Altura de cada pé nos 4 quadros da caminhada.
+  const lift = { walk0: [0, 0], walk1: [2, 0], walk2: [0, 0], walk3: [0, 2] }[pose] ?? [0, 0];
+  const stride = facing === 'right' && lift[0] !== lift[1] ? 1 : 0;
+  const leftX = 5 - stride;
+  const rightX = 9 + stride;
+  for (const [x, up] of [[leftX, lift[0]], [rightX, lift[1]]]) {
+    px(OUTLINE, x - 1, 18, 4, 4 - up);
+    px(shade, x, 18, 2, 3 - up);
+  }
+}
+
+function paintBody(px, { body, shade }, facing, pose) {
+  px(OUTLINE, 3, 11, 10, 8);
+  px(body, 4, 12, 8, 6);
+  px(shade, 4, 16, 8, 2);
+  if (facing === 'up') px(shade, 6, 13, 4, 2);
+
+  // Posição vertical de cada braço.
+  const [leftY, rightY] = {
+    work0: [10, 12], work1: [12, 10], wave0: [12, 5], wave1: [12, 7],
+    walk1: [11, 13], walk3: [13, 11],
+  }[pose] ?? [12, 12];
+  const arms = facing === 'right' ? [[7, Math.max(leftY, rightY)]] : [[1, leftY], [13, rightY]];
+  if (facing === 'right' && pose.startsWith('w') && !pose.startsWith('walk')) arms[0] = [11, Math.min(leftY, rightY) + 1];
+  for (const [x, y] of arms) {
+    px(OUTLINE, x - (x > 1 ? 1 : 0), y, x > 1 && x < 13 ? 4 : 3, 6);
+    px(body, x, y + 1, 2, 3);
+    px(shade, x, y + 4, 2, 1);
+  }
+}
+
+function paintHead(px, shape, { body, shade }, facing) {
+  const wide = shape === 'wide';
+  const x = wide ? 1 : 2;
+  const w = wide ? 14 : 12;
+  px(OUTLINE, x, 3, w, 9);
+  px(shape === 'tv' ? shade : body, x + 1, 4, w - 2, 7);
+  px(shade, x + 1, 10, w - 2, 1);
+  if (shape === 'dome') {
+    px(OUTLINE, 4, 2, 8, 1);
+    px(body, 4, 3, 8, 1);
+  }
+  if (shape === 'round' || shape === 'dome') {
+    for (const [cx, cy] of [[2, 3], [13, 3], [2, 11], [13, 11]]) px(OUTLINE, cx, cy);
+    px(OUTLINE, 3, 4); px(OUTLINE, 12, 4); px(OUTLINE, 3, 10); px(OUTLINE, 12, 10);
+  }
+
+  if (facing === 'up') {
+    px(shade, 5, 6, 6, 1);
+    px(shade, 5, 8, 6, 1);
+    return;
+  }
+  const visorX = facing === 'right' ? 6 : x + 2;
+  const visorW = facing === 'right' ? x + w - 7 : w - 4;
+  px(VISOR, visorX, 5, visorW, 4);
+  if (facing === 'right') px(EYE, 10, 6, 2, 2);
+  else { px(EYE, 5, 6, 2, 2); px(EYE, 9, 6, 2, 2); }
+}
+
+function paintAntenna(px, type, { accent, shade }) {
+  if (type === 'single') { px(OUTLINE, 7, 1, 2, 2); px(accent, 7, 0, 2, 2); }
+  if (type === 'double') {
+    for (const x of [4, 11]) { px(OUTLINE, x, 1, 1, 2); px(accent, x, 0); }
+  }
+  if (type === 'bulb') { px(OUTLINE, 6, 0, 4, 2); px(accent, 7, 0, 2, 2); }
+  if (type === 'dish') { px(accent, 9, 0, 4, 1); px(accent, 10, 1, 2, 1); px(OUTLINE, 10, 2, 1, 1); }
+  if (type === 'fin') { px(OUTLINE, 6, 0, 4, 2); px(shade, 7, 0, 2, 2); px(accent, 7, 0, 2, 1); }
+  if (type === 'spring') { px(accent, 8, 0); px(OUTLINE, 7, 1); px(OUTLINE, 8, 2); }
+}
+
+function paintBackpack(px, { accent }, facing) {
+  if (facing === 'right') { px(OUTLINE, 1, 11, 4, 7); px(accent, 2, 12, 2, 5); }
+}
+
+function paintAccessory(px, { accessory }, { accent, shade }, facing) {
+  const front = facing === 'down';
+  const back = facing === 'up';
+  switch (accessory) {
+    case 'crown':
+      px(OUTLINE, 3, 2, 10, 2);
+      px('#fff1a8', 4, 2, 8, 1);
+      for (const x of [4, 7, 8, 11]) px('#fff1a8', x, 0, 1, 2);
+      px(accent, 7, 2, 2, 1);
+      if (front) px(accent, 6, 12, 4, 2);
+      break;
+    case 'headphones':
+      px(accent, 3, 2, 10, 1);
+      if (facing === 'right') px(accent, 4, 5, 2, 4);
+      else { px(accent, 0, 5, 2, 4); px(accent, 14, 5, 2, 4); }
+      break;
+    case 'cap':
+      px(accent, 2, 2, 12, 3);
+      px(OUTLINE, 3, 1, 10, 1);
+      if (front) px(OUTLINE, 3, 5, 10, 1);
+      if (facing === 'right') px(accent, 13, 4, 3, 1);
+      break;
+    case 'glasses':
+      if (front) { for (const x of [4, 8]) { px(accent, x, 5, 4, 1); px(accent, x, 8, 4, 1); } px(accent, 4, 5, 1, 4); px(accent, 11, 5, 1, 4); }
+      if (facing === 'right') { px(accent, 9, 5, 4, 1); px(accent, 9, 8, 4, 1); px(accent, 9, 5, 1, 4); }
+      break;
+    case 'scarf':
+      px(accent, 3, 11, 10, 2);
+      if (!back) px(accent, 9, 13, 2, 3);
+      break;
+    case 'tie':
+      if (front) { px(accent, 7, 12, 2, 4); px(OUTLINE, 7, 13, 2, 1); }
+      break;
+    case 'bowtie':
+      if (front) { px(accent, 5, 12, 2, 2); px(accent, 9, 12, 2, 2); px(OUTLINE, 7, 12, 2, 2); }
+      break;
+    case 'badge':
+      if (front) px(accent, 9, 13, 2, 2);
+      break;
+    case 'backpack':
+      if (back) { px(OUTLINE, 3, 11, 10, 7); px(accent, 4, 12, 8, 5); px(shade, 5, 14, 6, 1); }
+      if (front) { px(accent, 4, 12, 1, 5); px(accent, 11, 12, 1, 5); }
+      break;
+  }
+}
+
+// ───────────────────────── 3. Mapa e caminhos ─────────────────────────
+
+// spots: posições (coluna, linha) onde um bot para. face: para onde ele olha enquanto trabalha.
+const STATIONS = {
+  library:   { icon: '📖', label: 'Estante',  area: [2, 0, 5, 3],   face: 'up',   spots: [[2, 3], [4, 3], [6, 3], [3, 4], [5, 4]] },
+  tasks:     { icon: '📋', label: 'Tarefas',  area: [9, 0, 6, 2],   face: 'up',   spots: [[9, 2], [11, 2], [13, 2], [10, 3], [12, 3]] },
+  web:       { icon: '🌐', label: 'Janela',   area: [17, 0, 5, 3],  face: 'up',   spots: [[17, 3], [19, 3], [21, 3], [18, 4], [20, 4]] },
+  workbench: { icon: '✏️', label: 'Edição',   area: [2, 11, 5, 3],  face: 'down', spots: [[2, 10], [4, 10], [6, 10], [3, 9], [5, 9]] },
+  terminal:  { icon: '💻', label: 'Terminal', area: [17, 11, 5, 3], face: 'down', spots: [[17, 10], [19, 10], [21, 10], [18, 9], [20, 9]] },
+};
+
+const STATION_BY_TOOL = {
+  Read: 'library', Glob: 'library', Grep: 'library',
+  Edit: 'workbench', Write: 'workbench', NotebookEdit: 'workbench',
+  Bash: 'terminal', PowerShell: 'terminal',
+  WebFetch: 'web', WebSearch: 'web',
+  TodoWrite: 'tasks', Task: 'tasks', Agent: 'tasks',
+  TaskCreate: 'tasks', TaskUpdate: 'tasks', TaskList: 'tasks', TaskGet: 'tasks',
+};
+
+// Lugares de descanso dos sub-agentes, no tapete.
+const HOMES = [[9, 11], [14, 11], [8, 12], [15, 12], [10, 12], [13, 12], [8, 10], [15, 10]];
+const DOOR = [11, 14];
+const MAESTRO_POS = { x: WORLD_W / 2, y: 7 * TILE };
+
+const blocked = new Set();
+function block(x, y, w, h) {
+  for (let row = y; row < y + h; row++) {
+    for (let col = x; col < x + w; col++) blocked.add(row * COLS + col);
+  }
+}
+block(0, 0, COLS, 2);
+block(0, 0, 1, ROWS);
+block(COLS - 1, 0, 1, ROWS);
+block(0, ROWS - 1, 11, 1);
+block(13, ROWS - 1, 11, 1);
+block(2, 2, 5, 1);
+block(17, 2, 5, 1);
+block(2, 11, 5, 2);
+block(17, 11, 5, 2);
+block(10, 5, 4, 4); // mesa do maestro e o espaço dele
+
+const tileCenter = ([col, row]) => ({ x: (col + 0.5) * TILE, y: (row + 1) * TILE - 2 });
+const tileAt = ({ x, y }) => [Math.floor(x / TILE), Math.floor((y - 1) / TILE)];
+
+// Busca em largura: o menor caminho na grade, em 4 direções.
+function findPath(from, to) {
+  const start = from[1] * COLS + from[0];
+  const goal = to[1] * COLS + to[0];
+  const cameFrom = new Map([[start, null]]);
+  const queue = [start];
+
+  for (let i = 0; i < queue.length && !cameFrom.has(goal); i++) {
+    const tile = queue[i];
+    const col = tile % COLS;
+    const neighbours = [tile - COLS, tile + COLS];
+    if (col > 0) neighbours.push(tile - 1);
+    if (col < COLS - 1) neighbours.push(tile + 1);
+    for (const next of neighbours) {
+      if (next < 0 || next >= COLS * ROWS || blocked.has(next) || cameFrom.has(next)) continue;
+      cameFrom.set(next, tile);
+      queue.push(next);
+    }
+  }
+  if (!cameFrom.has(goal)) return [to];
+
+  const path = [];
+  for (let tile = goal; tile !== start; tile = cameFrom.get(tile)) {
+    path.unshift([tile % COLS, Math.floor(tile / COLS)]);
+  }
+  return path;
+}
+
+// ───────────────────────── 4. Cenário ─────────────────────────
+
+// O fundo não muda, então é pintado uma vez só.
+const background = document.createElement('canvas');
+background.width = WORLD_W;
+background.height = WORLD_H;
+paintOffice(painter(background.getContext('2d')));
+
+function paintOffice(px) {
+  // Piso de madeira
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      px((row + col) % 2 ? '#8a6a4f' : '#84654b', col * TILE, row * TILE, TILE, TILE);
+      px('#775a42', col * TILE, row * TILE + 15, TILE, 1);
+      px('#775a42', col * TILE + (row % 2 ? 4 : 12), row * TILE, 1, TILE);
+    }
+  }
+  // Paredes
+  px('#4b5a78', 0, 0, WORLD_W, 2 * TILE - 4);
+  px('#596a8c', 0, 0, WORLD_W, 5);
+  px('#33405a', 0, 2 * TILE - 4, WORLD_W, 4);
+  px('#33405a', 0, 0, 8, WORLD_H);
+  px('#33405a', WORLD_W - 8, 0, 8, WORLD_H);
+  px('#33405a', 0, WORLD_H - 8, 11 * TILE, 8);
+  px('#33405a', 13 * TILE, WORLD_H - 8, 11 * TILE, 8);
+  // Porta e capacho
+  px('#c9a06a', 11 * TILE, WORLD_H - 3, 2 * TILE, 3);
+  px('#5d7a5a', 11 * TILE + 3, WORLD_H - 14, 2 * TILE - 6, 9);
+
+  // Tapete de descanso
+  px('#3d5a6c', 7 * TILE + 8, 10 * TILE - 2, 9 * TILE, 3 * TILE + 6);
+  px('#4f7387', 7 * TILE + 11, 10 * TILE + 1, 9 * TILE - 6, 3 * TILE);
+  px('#5d8398', 7 * TILE + 15, 10 * TILE + 5, 9 * TILE - 14, 3 * TILE - 8);
+  // Tapete do maestro
+  px('#7a3b46', 9 * TILE, 5 * TILE + 6, 6 * TILE, 4 * TILE);
+  px('#94495a', 9 * TILE + 3, 5 * TILE + 9, 6 * TILE - 6, 4 * TILE - 6);
+
+  paintBookshelf(px, 2 * TILE, 4);
+  paintTaskBoard(px, 9 * TILE, 3);
+  paintWindow(px, 17 * TILE, 3);
+  paintWorkbench(px, 2 * TILE, 11 * TILE);
+  paintTerminals(px, 17 * TILE, 11 * TILE);
+  for (const [col, row] of [[1, 5], [22, 5], [1, 13], [22, 13]]) paintPlant(px, col * TILE, row * TILE);
+}
+
+function paintBookshelf(px, x, y) {
+  const books = ['#ef6f6c', '#5aa9e6', '#f4d35e', '#7bc86c', '#b58cf0', '#f29e4c', '#ece8f5'];
+  px('#3b2619', x, y, 80, 42);
+  px('#6b4529', x + 2, y + 2, 76, 38);
+  for (let shelf = 0; shelf < 3; shelf++) {
+    const top = y + 4 + shelf * 12;
+    px('#2b1b12', x + 4, top, 72, 9);
+    for (let i = 0; i < 17; i++) {
+      if ((i * 5 + shelf * 3) % 11 === 0) continue; // espaços vazios entre os livros
+      const height = 6 + (i * 7 + shelf) % 3;
+      px(books[(i * 3 + shelf * 2) % books.length], x + 5 + i * 4, top + 9 - height, 3, height);
+    }
+  }
+}
+
+function paintTaskBoard(px, x, y) {
+  const notes = ['#f4d35e', '#ff9db0', '#9be0a8', '#8fd0f5'];
+  px('#5e4630', x, y, 96, 24);
+  px('#e9e4d4', x + 2, y + 2, 92, 20);
+  for (const column of [1, 2]) px('#bdb5a0', x + 2 + column * 31, y + 3, 1, 18);
+  for (let i = 0; i < 9; i++) {
+    const column = i % 3;
+    const row = Math.floor(i / 3);
+    if (column === 2 && row === 2) continue;
+    px(notes[(i * 3 + 1) % notes.length], x + 6 + column * 31 + (row % 2) * 9, y + 4 + row * 6, 8, 5);
+  }
+}
+
+function paintWindow(px, x, y) {
+  px('#d9d3c3', x, y, 80, 27);
+  px('#7cc4ea', x + 3, y + 3, 74, 21);
+  px('#a9dcf3', x + 3, y + 15, 74, 9);
+  px('#ffffff', x + 10, y + 7, 14, 3); px('#ffffff', x + 13, y + 5, 7, 2);
+  px('#ffffff', x + 50, y + 9, 12, 3);
+  px('#d9d3c3', x + 26, y, 2, 27);
+  px('#d9d3c3', x + 52, y, 2, 27);
+  // Antena sobre um móvel
+  px('#3b2619', x, y + 31, 80, 14);
+  px('#6b4529', x + 1, y + 32, 78, 9);
+  px('#39414f', x + 34, y + 27, 12, 6);
+  px('#c3cad6', x + 39, y + 19, 2, 9);
+  px('#c3cad6', x + 33, y + 14, 14, 3);
+  px('#eef1f6', x + 35, y + 17, 10, 2);
+  px('#ef6f6c', x + 39, y + 11, 2, 3);
+}
+
+function paintWorkbench(px, x, y) {
+  px('#4a3020', x, y + 6, 80, 24);
+  px('#c99a62', x, y, 80, 18);
+  px('#ddb27a', x + 2, y + 2, 76, 13);
+  for (const offset of [6, 32, 58]) {
+    px('#f7f3e8', x + offset, y + 3, 13, 10);
+    for (let line = 0; line < 3; line++) px('#8d93a3', x + offset + 2, y + 5 + line * 2, 9 - line * 2, 1);
+    px('#ef6f6c', x + offset + 15, y + 4, 2, 7);
+    px('#f4d35e', x + offset + 15, y + 11, 2, 2);
+  }
+}
+
+function paintTerminals(px, x, y) {
+  px('#2d3342', x, y + 6, 80, 24);
+  px('#56607a', x, y, 80, 18);
+  px('#667190', x + 2, y + 2, 76, 13);
+  for (const offset of [2, 30, 58]) {
+    px('#161a24', x + offset, y - 3, 20, 14);
+    px('#0f2b22', x + offset + 2, y - 1, 16, 10);
+    for (let line = 0; line < 3; line++) px('#7bd88f', x + offset + 4, y + 1 + line * 3, 5 + (line * 5 + offset) % 7, 1);
+    px('#c3cad6', x + offset + 3, y + 12, 14, 3);
+  }
+}
+
+function paintPlant(px, x, y) {
+  px('#3f8040', x + 3, y + 1, 10, 8);
+  px('#5fae57', x + 5, y - 2, 6, 9);
+  px('#7bc86c', x + 6, y, 2, 4);
+  px('#a5563a', x + 4, y + 9, 8, 6);
+  px('#c4714f', x + 4, y + 9, 8, 2);
+}
+
+// A mesa do maestro é desenhada à parte porque fica na frente dele.
+function paintMaestroDesk(px) {
+  const x = 10 * TILE;
+  const y = 7 * TILE - 5;
+  px('#3b2619', x, y + 8, 64, 24);
+  px('#8f5a35', x + 2, y + 18, 60, 12);
+  px('#d08c4f', x - 2, y, 68, 16);
+  px('#e6a868', x, y + 2, 64, 11);
+  px('#f4d35e', x + 29, y + 21, 6, 5);
+  px('#f7f3e8', x + 6, y + 4, 11, 7);
+  px('#8d93a3', x + 8, y + 6, 7, 1);
+  px('#8d93a3', x + 8, y + 8, 5, 1);
+  px('#39414f', x + 44, y + 1, 14, 9);
+  px('#c3cad6', x + 50, y + 4, 2, 2);
+}
+
+// ───────────────────────── 5. Bots ─────────────────────────
+
+const STATE_LABELS = {
+  idle: 'ocioso', walking: 'andando', working: 'trabalhando', waiting: 'esperando',
+  done: 'concluído', sleeping: 'dormindo', leaving: 'saindo',
+};
+
+function createBot(agentId, agentType, ts) {
+  const isMaestro = agentId === MAESTRO_ID;
+  const pos = isMaestro ? { ...MAESTRO_POS } : tileCenter(DOOR);
+  return {
+    id: agentId,
+    type: agentType,
+    ...identityOf(agentId),
+    isMaestro,
+    task: '',
+    pos,
+    path: [],
+    facing: isMaestro ? 'down' : 'up',
+    home: null,          // [coluna, linha] no tapete
+    target: null,        // estação para onde vai ou onde está
+    spot: null,          // [coluna, linha] reservada na estação
+    visitLeft: 0,        // tempo mínimo que ainda deve ficar na estação
+    openTools: new Map(), // toolUseId -> estação (ou null, se a ferramenta não tem estação)
+    waiting: false,
+    done: false,
+    leaving: null,       // { wave: segundos restantes de aceno }
+    gone: false,
+    lastTs: ts,
+    phase: hash(agentId) % 100 / 16, // evita que todos se mexam em sincronia
+  };
+}
+
+function stateOf(bot) {
+  if (bot.leaving) return 'leaving';
+  if (Date.now() - bot.lastTs > SLEEP_AFTER) return 'sleeping';
+  if (bot.waiting) return 'waiting';
+  if (bot.path.length) return 'walking';
+  if (bot.openTools.size || bot.visitLeft > 0) return 'working';
+  return bot.done ? 'done' : 'idle';
+}
+
+// Primeiro lugar livre da lista; se todos estiverem ocupados, divide um deles.
+function pickSpot(world, spots, key, bot) {
+  const taken = new Set([...world.bots.values()].filter((other) => other !== bot && other[key]).map((other) => other[key].join()));
+  return spots.find((spot) => !taken.has(spot.join())) ?? spots[hash(bot.id) % spots.length];
+}
+
+function walkTo(bot, tile) {
+  bot.path = findPath(tileAt(bot.pos), tile).map(tileCenter);
+}
+
+function goToStation(world, bot, station) {
+  bot.visitLeft = MIN_VISIT;
+  if (bot.target === station) return;
+  bot.target = station;
+  if (bot.isMaestro) return; // o maestro trabalha da própria mesa
+  bot.spot = pickSpot(world, STATIONS[station].spots, 'spot', bot);
+  walkTo(bot, bot.spot);
+}
+
+function goHome(world, bot) {
+  bot.target = null;
+  bot.spot = null;
+  if (bot.isMaestro) return;
+  bot.home ??= pickSpot(world, HOMES, 'home', bot);
+  walkTo(bot, bot.home);
+}
+
+function dismiss(bot) {
+  if (bot.leaving) return;
+  Object.assign(bot, { leaving: { wave: FAREWELL_TIME }, path: [], spot: null, home: null, target: null, waiting: false, visitLeft: 0, facing: 'down' });
+  bot.openTools.clear();
+}
+
+function updateBot(world, bot, dt) {
+  if (!bot.isMaestro && Date.now() - bot.lastTs > LEAVE_AFTER) dismiss(bot);
+
+  if (bot.leaving && bot.leaving.wave > 0) {
+    bot.leaving.wave -= dt;
+    if (bot.leaving.wave <= 0) walkTo(bot, DOOR);
+    return;
+  }
+  if (bot.path.length) return moveAlongPath(bot, dt);
+  if (bot.leaving) {
+    bot.gone = true;
+    return;
+  }
+  if (bot.target) {
+    bot.facing = bot.isMaestro ? 'down' : STATIONS[bot.target].face;
+    bot.visitLeft = Math.max(0, bot.visitLeft - dt);
+    if (!bot.openTools.size && bot.visitLeft === 0) goHome(world, bot);
+  } else {
+    bot.visitLeft = Math.max(0, bot.visitLeft - dt);
+    bot.facing = 'down';
+  }
+}
+
+function moveAlongPath(bot, dt) {
+  let distance = WALK_SPEED * dt;
+  while (distance > 0 && bot.path.length) {
+    const next = bot.path[0];
+    const dx = next.x - bot.pos.x;
+    const dy = next.y - bot.pos.y;
+    const gap = Math.hypot(dx, dy);
+    if (gap > 0.1) {
+      if (Math.abs(dx) > Math.abs(dy)) bot.facing = dx > 0 ? 'right' : 'left';
+      else bot.facing = dy > 0 ? 'down' : 'up';
+    }
+    if (gap <= distance) {
+      bot.pos = { ...next };
+      bot.path.shift();
+    } else {
+      bot.pos.x += (dx / gap) * distance;
+      bot.pos.y += (dy / gap) * distance;
+    }
+    distance -= gap;
+  }
+}
+
+// ───────────────────────── 6. Sessões e eventos ─────────────────────────
+
+const worlds = new Map(); // sessionId -> world
+let clock = 0;            // segundos de animação; para quando a tela está pausada
+
+function createWorld(sessionId, ts) {
+  const maestro = createBot(MAESTRO_ID, 'principal', ts);
+  return {
+    id: sessionId,
+    project: '',
+    ended: false,
+    lastTs: ts,
+    bots: new Map([[MAESTRO_ID, maestro]]),
+    bubbles: [],     // { botId, icon, text, bornAt }
+    delegations: [], // { botId, bornAt, returning }
+    log: [],
+  };
+}
+
+function ensureBot(world, event) {
+  let bot = world.bots.get(event.agentId);
+  if (!bot || bot.leaving) {
+    bot = createBot(event.agentId, event.agentType, event.ts);
+    world.bots.set(bot.id, bot);
+    goHome(world, bot);
+  }
+  return bot;
+}
+
+function say(world, bot, icon, text) {
+  const others = world.bubbles.filter((bubble) => bubble.botId !== bot.id);
+  const own = world.bubbles.filter((bubble) => bubble.botId === bot.id);
+  world.bubbles = [...others, ...own.slice(1 - MAX_BUBBLES_PER_BOT), { botId: bot.id, icon, text, bornAt: clock }];
+}
+
+// live = false ao reconstruir o histórico: atualiza o estado, mas sem balões nem animações.
+function applyEvent(event, live) {
+  if (!worlds.has(event.sessionId)) worlds.set(event.sessionId, createWorld(event.sessionId, event.ts));
+  const world = worlds.get(event.sessionId);
+  world.lastTs = event.ts;
+  world.project = event.project || world.project;
+  world.ended = event.kind === 'session_end';
+
+  // Um agente desconhecido se despedindo não precisa entrar em cena só para sair.
+  if (event.kind === 'agent_stop' && !world.bots.has(event.agentId)) return;
+
+  const maestro = world.bots.get(MAESTRO_ID);
+  const bot = ensureBot(world, event);
+  bot.lastTs = event.ts;
+  if (event.kind !== 'info') Object.assign(bot, { waiting: false, done: false });
+  if (event.kind.startsWith('tool_')) maestro.waiting = false; // a permissão pedida foi resolvida
+
+  switch (event.kind) {
+    case 'tool_start': {
+      const station = STATION_BY_TOOL[event.tool] ?? null;
+      bot.openTools.set(event.toolUseId, station);
+      if (station) {
+        goToStation(world, bot, station);
+      } else if (bot.openTools.size === 1) {
+        // Ferramenta sem estação: o bot trabalha do próprio lugar.
+        goHome(world, bot);
+        bot.visitLeft = MIN_VISIT;
+      }
+      if (live) say(world, bot, station ? STATIONS[station].icon : '⚙️', event.summary);
+      break;
+    }
+    case 'tool_end':
+    case 'tool_error': {
+      bot.openTools.delete(event.toolUseId);
+      const stillOpen = [...bot.openTools.values()].filter(Boolean).at(-1);
+      if (stillOpen && stillOpen !== bot.target) goToStation(world, bot, stillOpen);
+      if (live && event.kind === 'tool_error') say(world, bot, '⚠️', event.summary);
+      break;
+    }
+    case 'agent_start':
+      bot.task = event.summary;
+      if (live) {
+        say(world, maestro, '📨', `${bot.name}: ${event.summary}`);
+        world.delegations.push({ botId: bot.id, bornAt: clock, returning: false });
+      }
+      break;
+    case 'agent_task':
+      bot.task = event.summary;
+      break;
+    case 'agent_stop':
+      if (live) {
+        say(world, bot, '✓', event.summary);
+        world.delegations.push({ botId: bot.id, bornAt: clock, returning: true });
+        dismiss(bot);
+      } else {
+        world.bots.delete(bot.id);
+      }
+      break;
+    case 'notification':
+      bot.waiting = true;
+      if (live) say(world, bot, '❗', event.summary);
+      break;
+    case 'stop':
+    case 'session_end':
+      bot.done = true;
+      bot.openTools.clear();
+      if (live) say(world, bot, '✓', event.summary);
+      if (event.kind === 'session_end') {
+        for (const other of world.bots.values()) if (!other.isMaestro) dismiss(other);
+      }
+      break;
+    default: // session_start, prompt, info
+      if (live) say(world, bot, '💬', event.summary);
+  }
+
+  world.log.unshift({ ...event, botName: bot.name });
+  world.log.length = Math.min(world.log.length, MAX_LOG);
+}
+
+function rebuildFrom(history) {
+  worlds.clear();
+  for (const event of history) if (event.ts > clearedAt) applyEvent(event, false);
+  for (const world of worlds.values()) {
+    for (const bot of world.bots.values()) {
+      const expired = !bot.isMaestro && Date.now() - bot.lastTs > LEAVE_AFTER;
+      if (expired || bot.leaving) world.bots.delete(bot.id);
+      else if (bot.path.length) Object.assign(bot, { pos: bot.path.at(-1), path: [] });
+    }
+  }
+}
+
+function updateWorld(world, dt) {
+  for (const bot of world.bots.values()) {
+    updateBot(world, bot, dt);
+    if (bot.gone) world.bots.delete(bot.id);
+  }
+  world.bubbles = world.bubbles.filter(({ bornAt, botId }) => clock - bornAt < BUBBLE_LIFE && world.bots.has(botId));
+  world.delegations = world.delegations.filter(({ bornAt, botId }) => clock - bornAt < DELEGATION_LIFE && world.bots.has(botId));
+}
+
+// ───────────────────────── 7. Desenho da cena ─────────────────────────
+
+const canvas = document.getElementById('office');
+const ctx = canvas.getContext('2d');
+const FONT = '"Cascadia Mono", Consolas, Menlo, monospace, "Segoe UI Emoji"';
+let zoom = 3;
+
+// Usa a maior ampliação que cabe na tela, até 4x, em passos de meio para manter os pixels nítidos.
+function fitCanvas() {
+  const { clientWidth, clientHeight } = document.getElementById('stage');
+  const narrow = matchMedia('(max-width: 860px)').matches;
+  const available = narrow ? clientWidth / WORLD_W : Math.min(clientWidth / WORLD_W, clientHeight / WORLD_H);
+  zoom = available >= 1 ? Math.min(4, Math.floor(available * 2) / 2) : available;
+
+  canvas.style.width = `${WORLD_W * zoom}px`;
+  canvas.style.height = `${WORLD_H * zoom}px`;
+  canvas.width = Math.round(WORLD_W * zoom * devicePixelRatio);
+  canvas.height = Math.round(WORLD_H * zoom * devicePixelRatio);
+}
+
+function drawScene(world) {
+  ctx.setTransform(canvas.width / WORLD_W, 0, 0, canvas.height / WORLD_H, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(background, 0, 0);
+  if (!world) return drawEmptyMessage();
+
+  drawStations(world);
+
+  const bots = [...world.bots.values()];
+  const items = bots.map((bot) => ({ baseline: bot.pos.y, draw: () => drawBot(bot) }));
+  items.push({ baseline: 8.9 * TILE, draw: () => paintMaestroDesk(painter(ctx)) });
+  items.sort((a, b) => a.baseline - b.baseline).forEach((item) => item.draw());
+
+  for (const bot of bots) drawStatusIcon(bot);
+  drawDelegations(world);
+  for (const bot of bots) drawName(bot);
+  drawBubbles(world);
+}
+
+function drawText(text, x, y, { size = 5, color = '#fff', align = 'center', bold = false } = {}) {
+  ctx.font = `${bold ? '700 ' : ''}${size}px ${FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function drawPlate(text, x, y, options) {
+  ctx.font = `${options?.size ?? 5}px ${FONT}`;
+  const width = ctx.measureText(text).width + 5;
+  ctx.fillStyle = 'rgba(23, 22, 31, .8)';
+  ctx.fillRect(x - width / 2, y - 4, width, 8);
+  drawText(text, x, y, options);
+}
+
+function drawEmptyMessage() {
+  drawPlate('Nenhum evento ainda. Use o Claude Code ou rode: node simulate.js', WORLD_W / 2, WORLD_H / 2, { size: 7 });
+}
+
+function drawStations(world) {
+  const inUse = new Set([...world.bots.values()].filter((bot) => stateOf(bot) === 'working').map((bot) => bot.target));
+  for (const [id, { icon, label, area: [col, row, w, h], face }] of Object.entries(STATIONS)) {
+    const centerX = (col + w / 2) * TILE;
+    if (inUse.has(id)) {
+      ctx.strokeStyle = '#ffc857';
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(clock * 5);
+      ctx.strokeRect(col * TILE - 1.5, row * TILE + (face === 'down' ? -4.5 : 1.5), w * TILE + 3, h * TILE - 2);
+      ctx.globalAlpha = 1;
+    }
+    drawPlate(`${icon} ${label}`, centerX, face === 'down' ? (row + 1.5) * TILE : 5);
+  }
+}
+
+function poseOf(bot, state) {
+  const t = clock + bot.phase;
+  if (state === 'leaving' && bot.leaving.wave > 0) return `wave${Math.floor(t * 6) % 2}`;
+  if (bot.path.length) return `walk${Math.floor(t * 8) % 4}`;
+  if (state === 'working') return `work${Math.floor(t * 6) % 2}`;
+  return 'stand';
+}
+
+function drawBot(bot) {
+  const state = stateOf(bot);
+  const mirrored = bot.facing === 'left';
+  const sprite = getSprite(bot, mirrored ? 'right' : bot.facing, poseOf(bot, state));
+  const t = clock + bot.phase;
+  const float = state === 'idle' || state === 'done' ? Math.round(Math.sin(t * 2.5)) : 0;
+  const x = Math.round(bot.pos.x);
+  const y = Math.round(bot.pos.y);
+
+  // Quem sai desaparece aos poucos ao chegar perto da porta.
+  if (bot.leaving && bot.leaving.wave <= 0) ctx.globalAlpha = Math.max(0.1, Math.min(1, bot.path.length / 3));
+  if (state === 'sleeping') ctx.globalAlpha = 0.6;
+
+  ctx.fillStyle = 'rgba(20, 14, 24, .3)';
+  ctx.fillRect(x - 6, y - 1, 12, 3);
+  if (bot.id === selectedBotId) {
+    ctx.strokeStyle = '#ffc857';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 10.5, y - SPRITE_H - 2.5, 21, SPRITE_H + 6);
+  }
+
+  ctx.save();
+  ctx.translate(x, y - SPRITE_H + 1 + float - (float > 0 ? 1 : 0));
+  if (mirrored) ctx.scale(-1, 1);
+  ctx.drawImage(sprite, -SPRITE_W / 2, 0);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+function drawStatusIcon(bot) {
+  const state = stateOf(bot);
+  const x = bot.pos.x + 10;
+  const y = bot.pos.y - SPRITE_H - 1;
+  if (state === 'waiting' && Math.floor(clock * 3) % 2 === 0) {
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(x - 4, y - 5, 8, 11);
+    drawText('!', x, y + 0.5, { size: 10, color: '#ffc857', bold: true });
+  }
+  if (state === 'done') drawText('✓', x, y + 2, { size: 9, color: '#7bd88f', bold: true });
+  if (state === 'sleeping') {
+    const step = Math.floor(clock * 1.5) % 3;
+    drawText('zZz'.slice(0, step + 1), x + 3, y - step, { size: 7, color: '#cfe3ff', bold: true });
+  }
+}
+
+function drawName(bot) {
+  const y = bot.isMaestro ? 8 * TILE + 13 : bot.pos.y + 6;
+  drawPlate(bot.name, bot.pos.x, y, { color: bot.id === selectedBotId ? '#ffc857' : '#fff' });
+}
+
+// Linha tracejada com um envelope (delegação) ou um ✓ (devolução) viajando por ela.
+function drawDelegations(world) {
+  const maestro = world.bots.get(MAESTRO_ID);
+  for (const { botId, bornAt, returning } of world.delegations) {
+    const bot = world.bots.get(botId);
+    if (!bot) continue;
+    const progress = (clock - bornAt) / DELEGATION_LIFE;
+    const chest = ({ pos }) => ({ x: pos.x, y: pos.y - 9 });
+    const [from, to] = returning ? [chest(bot), chest(maestro)] : [chest(maestro), chest(bot)];
+
+    ctx.globalAlpha = Math.min(1, (1 - progress) * 3);
+    ctx.strokeStyle = returning ? '#7bd88f' : '#ffc857';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.lineDashOffset = -clock * 20;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+
+    const travel = Math.min(1, progress * 1.5);
+    const x = from.x + (to.x - from.x) * travel;
+    const y = from.y + (to.y - from.y) * travel;
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(x - 6, y - 5, 12, 10);
+    drawText(returning ? '✓' : '📨', x, y + 0.5, { size: 7, color: '#7bd88f', bold: true });
+    ctx.globalAlpha = 1;
+  }
+}
+
+function wrapText(text, maxWidth) {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const candidate = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth || !lines.at(-1)) lines[lines.length - 1] = candidate;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+const overlaps = (a, b) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1;
+
+// Primeira posição livre: sobe a partir do bot e, se não couber, tenta abaixo dele.
+function placeBubble(bot, w, h, placed) {
+  const x = Math.max(2, Math.min(WORLD_W - w - 2, bot.pos.x - w / 2));
+  const above = bot.pos.y - SPRITE_H - 6 - h;
+  const below = bot.pos.y + 12;
+  const candidates = [];
+  for (let y = above; y >= 1; y -= 3) candidates.push(y);
+  for (let y = below; y <= WORLD_H - h - 1; y += 3) candidates.push(y);
+
+  const y = candidates.find((top) => !placed.some((box) => overlaps(box, { x, y: top, w, h })));
+  return { x, y: y ?? Math.max(1, above), w, h };
+}
+
+function drawBubbles(world) {
+  const size = 5.5;
+  const lineHeight = 7;
+  const placed = [];
+  // Dos mais novos para os mais antigos: o balão recente fica junto do bot.
+  for (const bubble of world.bubbles.toReversed()) {
+    const bot = world.bots.get(bubble.botId);
+    if (!bot) continue;
+    ctx.font = `${size}px ${FONT}`;
+    const lines = wrapText(`${bubble.icon} ${bubble.text}`, 104);
+    const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 8;
+    const h = lines.length * lineHeight + 5;
+    const box = placeBubble(bot, w, h, placed);
+    placed.push(box);
+
+    const age = clock - bubble.bornAt;
+    ctx.globalAlpha = Math.min(1, age * 8, (BUBBLE_LIFE - age) * 3);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(box.x, box.y - 1, box.w, box.h + 2);
+    ctx.fillRect(box.x - 1, box.y, box.w + 2, box.h);
+    ctx.fillStyle = '#fffaf0';
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+
+    // Rabinho apontando para o bot
+    const isAbove = box.y < bot.pos.y - SPRITE_H;
+    const tailX = Math.max(box.x + 4, Math.min(box.x + box.w - 4, bot.pos.x));
+    ctx.fillRect(tailX - 1.5, isAbove ? box.y + box.h : box.y - 3, 3, 3);
+
+    lines.forEach((line, i) => {
+      drawText(line, box.x + 4, box.y + 6 + i * lineHeight, { size, color: '#2a2438', align: 'left' });
+    });
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ───────────────────────── 8. Painel lateral ─────────────────────────
+
+const ui = Object.fromEntries(['status', 'session', 'pause', 'clear', 'agents', 'log'].map((id) => [id, document.getElementById(id)]));
+
+let chosenSession = '';   // '' = modo automático
+let followedSession = ''; // sessão mostrada no modo automático
+let selectedBotId = null;
+let clearedAt = 0;
+
+function currentWorld() {
+  if (chosenSession && worlds.has(chosenSession)) return worlds.get(chosenSession);
+
+  // Automático: fica na sessão atual enquanto ela estiver ativa, para não alternar sem parar.
+  const followed = worlds.get(followedSession);
+  const isActive = followed && !followed.ended && Date.now() - followed.lastTs < FOLLOW_SWITCH_AFTER;
+  if (!isActive) {
+    const latest = [...worlds.values()].sort((a, b) => b.lastTs - a.lastTs)[0];
+    followedSession = latest?.id ?? '';
+  }
+  return worlds.get(followedSession);
+}
+
+// Só mexe no HTML quando algo mudou, para não perder o foco nem a rolagem.
+function renderIfChanged(element, signature, build) {
+  if (element.dataset.signature === signature) return;
+  element.dataset.signature = signature;
+  element.replaceChildren(...build());
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function renderPanel(world) {
+  renderSessions();
+  renderAgents(world);
+  renderLog(world);
+}
+
+function renderSessions() {
+  const list = [...worlds.values()].sort((a, b) => b.lastTs - a.lastTs);
+  const labelOf = (world) => `${world.project || 'sessão'} · ${world.id.slice(0, 6)}${world.ended ? ' (encerrada)' : ''}`;
+  renderIfChanged(ui.session, list.map(labelOf).join('|'), () => [
+    el('option', { value: '', textContent: 'Sessão mais recente' }),
+    ...list.map((world) => el('option', { value: world.id, textContent: labelOf(world) })),
+  ]);
+  ui.session.value = worlds.has(chosenSession) ? chosenSession : '';
+}
+
+function renderAgents(world) {
+  const bots = world ? [...world.bots.values()] : [];
+  const signature = JSON.stringify([world?.id, selectedBotId, bots.map((bot) => [bot.id, stateOf(bot), bot.task])]);
+  renderIfChanged(ui.agents, signature, () => bots.map((bot) => {
+    const state = STATE_LABELS[stateOf(bot)];
+    const portrait = el('canvas', { width: SPRITE_W, height: SPRITE_H });
+    portrait.getContext('2d').drawImage(getSprite(bot, 'down', 'stand'), 0, 0);
+
+    const label = el('span', { className: 'state', textContent: state });
+    label.dataset.state = state;
+    const description = bot.task ? `${bot.type} · ${bot.task}` : bot.type;
+    const button = el('button', { type: 'button', title: description, onclick: () => selectBot(bot.id) },
+      portrait, el('span', {}, bot.name, el('small', { textContent: description })), label);
+    button.dataset.bot = bot.id;
+    button.setAttribute('aria-pressed', bot.id === selectedBotId);
+    return el('li', {}, button);
+  }));
+}
+
+function renderLog(world) {
+  const newest = world?.log[0];
+  renderIfChanged(ui.log, `${world?.id}/${world?.log.length}/${newest?.ts}/${newest?.kind}/${newest?.toolUseId}`, () =>
+    (world?.log ?? []).map((event) => el('li', { className: event.kind },
+      el('small', { textContent: `${new Date(event.ts).toLocaleTimeString('pt-BR')} ${event.botName}` }),
+      el('br'), event.summary)));
+}
+
+function selectBot(botId) {
+  selectedBotId = selectedBotId === botId ? null : botId;
+  renderPanel(currentWorld());
+  // A lista foi refeita: devolve o foco ao mesmo item.
+  [...ui.agents.querySelectorAll('button')].find((button) => button.dataset.bot === botId)?.focus();
+}
+
+canvas.addEventListener('click', (click) => {
+  const x = click.offsetX / zoom;
+  const y = click.offsetY / zoom;
+  const hit = [...(currentWorld()?.bots.values() ?? [])]
+    .sort((a, b) => b.pos.y - a.pos.y)
+    .find(({ pos }) => Math.abs(pos.x - x) <= 10 && y >= pos.y - SPRITE_H && y <= pos.y + 10);
+  if (hit) selectBot(hit.id);
+});
+
+ui.session.addEventListener('change', () => {
+  chosenSession = ui.session.value;
+  selectedBotId = null;
+});
+
+ui.pause.addEventListener('click', () => {
+  paused = !paused;
+  ui.pause.textContent = paused ? 'Continuar' : 'Pausar';
+  if (!paused) pendingEvents.splice(0).forEach((event) => applyEvent(event, true));
+});
+
+// Limpa só esta tela. O servidor mantém o histórico para outras abas.
+ui.clear.addEventListener('click', () => {
+  clearedAt = Date.now();
+  worlds.clear();
+  pendingEvents.length = 0;
+  selectedBotId = null;
+});
+
+// ───────────────────────── 9. Conexão e laço principal ─────────────────────────
+
+let paused = false;
+const pendingEvents = []; // chegaram durante a pausa
+
+function setStatus(className, text) {
+  ui.status.className = className;
+  ui.status.textContent = text;
+}
+
+// O EventSource reconecta sozinho, e cada conexão começa com um snapshot do histórico.
+function connect() {
+  const source = new EventSource('/events');
+  source.onopen = () => setStatus('on', 'Conectado');
+  source.onerror = () => {
+    setStatus('off', 'Reconectando');
+    if (source.readyState === EventSource.CLOSED) setTimeout(connect, 3000);
+  };
+  source.addEventListener('snapshot', ({ data }) => {
+    pendingEvents.length = 0;
+    rebuildFrom(JSON.parse(data));
+  });
+  source.onmessage = ({ data }) => {
+    const event = JSON.parse(data);
+    if (paused) pendingEvents.push(event);
+    else applyEvent(event, true);
+  };
+}
+
+let lastFrame = performance.now();
+function frame(now) {
+  // Limita o salto de tempo quando a aba volta do segundo plano.
+  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (!paused) {
+    clock += dt;
+    for (const world of worlds.values()) updateWorld(world, dt);
+  }
+  const world = currentWorld();
+  drawScene(world);
+  renderPanel(world);
+  requestAnimationFrame(frame);
+}
+
+new ResizeObserver(fitCanvas).observe(document.getElementById('stage'));
+fitCanvas();
+connect();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

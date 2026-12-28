@@ -1,0 +1,7 @@
+# Payloads capturados dos hooks: podem conter prompts e trechos de arquivos.
+logs/
+
+node_modules/
+
+# Configuração pessoal do Claude Code neste projeto.
+.claude/settings.local.json
