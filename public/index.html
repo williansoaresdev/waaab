@@ -149,21 +149,21 @@ const MAX_LOG = 200;
 
 // ───────────────────────── 2. Skins e sprites ─────────────────────────
 
-// Para criar uma skin, acrescente uma linha.
+// Cada skin tem um nome fixo, mostrado embaixo do bot. Para criar uma skin, acrescente uma linha.
 //   head:      square | round | wide | dome | tv
 //   antenna:   single | double | bulb | dish | fin | spring | none
 //   accessory: headphones | tie | bowtie | scarf | glasses | cap | badge | backpack | none
 const SKINS = [
-  { head: 'square', antenna: 'single', accessory: 'tie' },
-  { head: 'round',  antenna: 'double', accessory: 'scarf' },
-  { head: 'tv',     antenna: 'double', accessory: 'bowtie' },
-  { head: 'dome',   antenna: 'bulb',   accessory: 'badge' },
-  { head: 'wide',   antenna: 'none',   accessory: 'headphones' },
-  { head: 'square', antenna: 'none',   accessory: 'cap' },
-  { head: 'round',  antenna: 'spring', accessory: 'glasses' },
-  { head: 'wide',   antenna: 'dish',   accessory: 'backpack' },
-  { head: 'dome',   antenna: 'fin',    accessory: 'headphones' },
-  { head: 'tv',     antenna: 'none',   accessory: 'scarf' },
+  { name: 'Fred',    head: 'square', antenna: 'single', accessory: 'tie' },
+  { name: 'Maria',   head: 'round',  antenna: 'double', accessory: 'scarf' },
+  { name: 'Kitty',   head: 'tv',     antenna: 'double', accessory: 'bowtie' },
+  { name: 'Lucia',   head: 'dome',   antenna: 'bulb',   accessory: 'badge' },
+  { name: 'Bark',    head: 'wide',   antenna: 'none',   accessory: 'headphones' },
+  { name: 'Dude',    head: 'square', antenna: 'none',   accessory: 'cap' },
+  { name: 'Geekone', head: 'round',  antenna: 'spring', accessory: 'glasses' },
+  { name: 'Dooug',   head: 'wide',   antenna: 'dish',   accessory: 'backpack' },
+  { name: 'Fink',    head: 'dome',   antenna: 'fin',    accessory: 'headphones' },
+  { name: 'Rose',    head: 'tv',     antenna: 'none',   accessory: 'scarf' },
 ];
 
 // Cada cor tem três tons (luz, base e sombra) e o brilho do rosto e do anel no chão.
@@ -180,14 +180,9 @@ const PALETTES = [
 ];
 
 const MAESTRO_LOOK = {
-  skin: { head: 'square', antenna: 'handle', accessory: 'tuxedo' },
+  skin: { name: 'Willson', head: 'square', antenna: 'handle', accessory: 'tuxedo' },
   palette: { light: '#4a4d8c', base: '#2a2c5a', shade: '#171834', glow: '#29e7ff', detail: '#a34dff' },
 };
-
-const BOT_NAMES = [
-  'Pixel', 'Faísca', 'Biscoito', 'Parafuso', 'Chip', 'Pipoca', 'Bit', 'Turbo',
-  'Farol', 'Zunido', 'Cobre', 'Quark', 'Fusível', 'Tico', 'Nimbus', 'Lata',
-];
 
 const INK = '#05050f';                                                // contorno
 const SHELL = { light: '#ffffff', base: '#e6e3fb', shade: '#a5a0d8' }; // casco claro
@@ -223,11 +218,12 @@ function hash(text) {
 }
 
 function identityOf(agentId) {
-  if (agentId === MAESTRO_ID) return { name: 'Maestro', ...MAESTRO_LOOK };
+  if (agentId === MAESTRO_ID) return { name: MAESTRO_LOOK.skin.name, ...MAESTRO_LOOK };
   const h = hash(agentId);
+  const skin = SKINS[h % SKINS.length];
   return {
-    name: BOT_NAMES[(h >>> 16) % BOT_NAMES.length],
-    skin: SKINS[h % SKINS.length],
+    name: skin.name,
+    skin,
     palette: PALETTES[(h >>> 8) % PALETTES.length],
   };
 }
@@ -1343,7 +1339,7 @@ function ensureBot(world, event) {
   return bot;
 }
 
-// Dois bots na mesma cena podem sortear o mesmo nome: o segundo vira "Pixel 2".
+// Dois bots na mesma cena podem sortear a mesma skin: o segundo vira "Fred 2".
 function uniqueName(world, bot) {
   const taken = new Set([...world.bots.values()].filter((other) => other.id !== bot.id).map((other) => other.name));
   let name = bot.name;

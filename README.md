@@ -22,8 +22,26 @@ ferramenta" ou "um sub-agente começou".
 3. O servidor transforma os dados em uma frase curta e a transmite para a página.
 4. A página move o bot e mostra a frase em um balão.
 
-O agente principal é o **Maestro**, de smoking e batuta, no palco central. Os sub-agentes entram pela porta
-quando começam uma tarefa e vão embora quando terminam. As estações são:
+O agente principal é o maestro **Willson**, de smoking e batuta, no palco central. Os sub-agentes entram pela
+porta quando começam uma tarefa e vão embora quando terminam. Cada nome tem um visual fixo, e só a cor varia:
+
+| Bot | Como reconhecer |
+| --- | --- |
+| Maria | Cabeça redonda, duas antenas e cachecol |
+| Fred | Gravata e uma antena |
+| Rose | Cabeça de TV e cachecol |
+| Dude | Boné |
+| Kitty | Duas anteninhas, como orelhas, e gravata-borboleta |
+| Dooug | Mochila e antena parabólica |
+| Lucia | Lâmpada na cabeça e crachá |
+| Bark | Cabeça larga e fones, como orelhas caídas |
+| Geekone | Óculos e antena de mola |
+| Fink | Barbatana na cabeça e fones |
+
+Se dois bots com o mesmo visual aparecem juntos, o segundo ganha um número, como "Fred 2". Para trocar os nomes,
+edite `SKINS` e `MAESTRO_LOOK` em `public/index.html`.
+
+As estações são:
 
 | Estação | O que o agente está fazendo | Ferramentas do Claude Code |
 | --- | --- | --- |
