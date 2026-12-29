@@ -2,7 +2,7 @@
 
 # Waaab
 
-Waaab (Will - Agents as a bot): um escritório em pixel-art que mostra, em tempo real, o trabalho do Claude
+Waaab (Willson - Agents as a bot): um escritório em pixel-art que mostra, em tempo real, o trabalho do Claude
 Code e de seus sub-agentes. Cada agente é um bot que anda até a estação correspondente ao que está
 fazendo. Os dados vêm só dos hooks do Claude Code, e tudo roda na sua própria máquina.
 
