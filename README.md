@@ -52,8 +52,20 @@ As estações são:
 | 📋 Tarefas | Organizando tarefas ou delegando | `TodoWrite`, `TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`, `Agent`, `Task` |
 
 Enquanto um bot trabalha, a tela do rosto mostra o ícone da estação, e pulsos de luz correm da estação
-até o Maestro. Um `!` piscando sobre o bot indica que o Claude Code está esperando você. Na página, também é
+até o Willson. Um `!` piscando sobre o bot indica que o Claude Code está esperando você. Na página, também é
 possível escolher a sessão, pausar a animação e limpar a tela.
+
+### Sons
+
+- **Moedas caindo em um telefone público:** o Willson recebeu um novo pedido.
+- **Toque de sino de recepção:** a resposta foi concluída e nenhum sub-agente continua trabalhando.
+
+O navegador só libera o som depois de um clique ou tecla na página, e isso pode se repetir a cada vez que você
+a abre. Se o botão no topo mostrar **Ativar som**, clique nele: um toque de sino confirma que funcionou. Para
+silenciar, clique em **Desativar som**. A escolha fica guardada no navegador.
+
+Os sons valem para todas as sessões ou, se você escolher uma no topo da página, só para ela. Com a página
+pausada, nada toca, e os sons desse período não tocam depois.
 
 ## Configurar em uma nova máquina
 
@@ -177,7 +189,7 @@ o novo item à lista dele.
 
 1. Ligue o Waaab com dois cliques em `iniciar.bat`.
 2. Abra uma **nova** sessão do Claude Code. No terminal, o comando `/hooks` lista os hooks ativos.
-3. Peça algo simples, como "leia o README deste projeto". O Maestro deve mostrar um balão na página.
+3. Peça algo simples, como "leia o README deste projeto". O Willson deve mostrar um balão na página.
 
 Se um dia você mover ou renomear a pasta `waaab`, corrija o caminho no arquivo em que instalou os
 hooks.
@@ -209,8 +221,9 @@ node simulate.js
 ```
 
 O comando encena uma sessão fictícia de cerca de 45 segundos, com três sub-agentes. Ele não depende
-do Claude Code nem dos hooks. Se ela não aparecer, escolha a sessão `loja-exemplo` no seletor do topo
-da página.
+do Claude Code nem dos hooks. Com o som ativado, você ouve as moedas no início e o sino no fim.
+
+Se a simulação não aparecer, escolha a sessão `loja-exemplo` no seletor do topo da página.
 
 ## Problemas comuns
 
@@ -219,7 +232,8 @@ da página.
 | "O Node.js nao foi encontrado" | Instale o Node.js e abra o `iniciar.bat` de novo. |
 | "a porta 4777 já está em uso" | O Waaab provavelmente já está ligado: acesse <http://localhost:4777>. Se outro programa usa a porta, veja [Trocar a porta](#trocar-a-porta). |
 | A página diz "Nenhum evento ainda" | Rode `node simulate.js`. Se a simulação aparecer, o problema está nos hooks: confira o caminho e abra uma nova sessão do Claude Code. |
-| Só aparece o Maestro | É o normal enquanto o Claude Code não delega trabalho. Se ele delegou, confira se os eventos `SubagentStart` e `SubagentStop` foram instalados e qual sessão está selecionada no topo da página. |
+| Só aparece o Willson | É o normal enquanto o Claude Code não delega trabalho. Se ele delegou, confira se os eventos `SubagentStart` e `SubagentStop` foram instalados e qual sessão está selecionada no topo da página. |
+| Nenhum som toca | Clique em **Ativar som** no topo da página. Se o sino de confirmação não tocar, confira o volume do computador e se a aba está sem áudio. Se tocar, veja se a página está pausada ou se outra sessão está selecionada. |
 | Eventos duplicados | Os hooks estão instalados em dois lugares, com entradas diferentes. Remova-os de um deles. |
 
 ### Trocar a porta
@@ -236,12 +250,13 @@ programas abertos a partir daí recebem o novo valor. A página passa a ser <htt
 ## Limitações
 
 - **Sem percentual de conclusão:** os hooks não informam esse dado.
-- **Autoria dos eventos:** o que chega sem `agent_id` é atribuído ao Maestro. Isso inclui pedidos
+- **Autoria dos eventos:** o que chega sem `agent_id` é atribuído ao Willson. Isso inclui pedidos
   de permissão, mesmo quando podem ter vindo de um sub-agente.
-- **Maestro na mesa:** ele não anda. A estação que ele está usando se acende.
+- **Willson na mesa:** ele não anda. A estação que ele está usando se acende.
 - **Ferramentas sem estação**, como as de conectores, são usadas no lugar do próprio bot.
 - **Permissão negada:** o Claude Code não avisa o fim da ferramenta. O bot pode continuar
   "trabalhando" até o agente terminar.
+- **Resposta interrompida:** se você interromper o Claude Code ou houver um erro na API, o sino não toca.
 - **Tarefa do bot:** quando vários sub-agentes do mesmo tipo começam juntos, ela pode aparecer
   primeiro como "Nova tarefa".
 - **Dados sensíveis:** o texto dos seus pedidos, o conteúdo dos arquivos e as saídas dos comandos
@@ -255,7 +270,7 @@ programas abertos a partir daí recebem o novo valor. A página passa a ser <htt
 Em `public/index.html`, procure `const SKINS` e acrescente uma linha à lista:
 
 ```js
-{ head: 'round', antenna: 'bulb', accessory: 'cap' },
+{ name: 'Nome', head: 'round', antenna: 'bulb', accessory: 'cap' },
 ```
 
 O comentário acima da lista traz as opções. Para criar uma peça nova, acrescente o desenho em
@@ -274,7 +289,7 @@ das listas redistribui as skins ou as cores.
 | `server.js` | Recebe os eventos, guarda o histórico e o transmite por SSE |
 | `src/normalizer.js` | Converte os payloads em eventos simples |
 | `src/summary.js`, `src/redact.js` | Escrevem os textos dos balões e escondem segredos |
-| `public/index.html` | A página: cenário, bots, balões e painel |
+| `public/index.html` | A página: cenário, bots, balões, painel e sons |
 | `public/*.png`, `public/favicon.ico` | Versões reduzidas de `assets/logo_full.png`, o logo original |
 | `simulate.js` | Sessão fictícia para testes |
 | `tools/record-payload.mjs` | Grava os dados brutos dos hooks, para estudo |

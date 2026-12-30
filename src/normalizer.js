@@ -66,7 +66,9 @@ export function createNormalizer({ now = Date.now } = {}) {
 
       case 'UserPromptSubmit':
         // O texto do pedido nunca é exibido. Relatórios de sub-agentes também passam por aqui.
-        return [event('prompt', isAutomaticPrompt(payload.prompt) ? 'Recebi um relatório' : 'Novo pedido recebido')];
+        return [isAutomaticPrompt(payload.prompt)
+          ? event('report', 'Recebi um relatório')
+          : event('prompt', 'Novo pedido recebido')];
 
       case 'PreToolUse':
         return startTool(payload, state, agentId, event);
@@ -91,7 +93,10 @@ export function createNormalizer({ now = Date.now } = {}) {
       }
 
       case 'Stop':
-        return [event('stop', 'Resposta concluída')];
+        // O agente principal também para enquanto espera os sub-agentes em segundo plano.
+        return [hasRunningSubagent(payload.background_tasks)
+          ? event('partial_stop', 'Esperando os sub-agentes')
+          : event('stop', 'Resposta concluída')];
 
       default:
         return [];
@@ -146,6 +151,10 @@ function takeTaskOf(agentId, agentType, state) {
   const [toolUseId, { description }] = candidates[0];
   state.delegations.delete(toolUseId);
   return description;
+}
+
+function hasRunningSubagent(tasks) {
+  return Array.isArray(tasks) && tasks.some((task) => task?.type === 'subagent' && task.status === 'running');
 }
 
 function isAutomaticPrompt(prompt) {

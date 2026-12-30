@@ -79,3 +79,18 @@ test('ignora agentes internos e payloads desconhecidos', () => {
   assert.deepEqual(send('EventoNovo'), []);
   assert.deepEqual(createNormalizer()(null), []);
 });
+
+test('separa o pedido de uma pessoa do relatório de um sub-agente', () => {
+  const send = setup();
+  assert.deepEqual(kinds(send('UserPromptSubmit', { prompt: 'Corrija o carrinho' })), ['prompt']);
+  assert.deepEqual(kinds(send('UserPromptSubmit', { prompt: '<agent-message from="a1">' })), ['report']);
+});
+
+test('a resposta só está concluída quando nenhum sub-agente trabalha', () => {
+  const send = setup();
+  const task = (type, status) => ({ background_tasks: [{ id: 'a1', type, status }] });
+  assert.deepEqual(kinds(send('Stop', task('subagent', 'running'))), ['partial_stop']);
+  assert.deepEqual(kinds(send('Stop', task('subagent', 'completed'))), ['stop']);
+  assert.deepEqual(kinds(send('Stop', task('shell', 'running'))), ['stop']); // ex.: um servidor ligado
+  assert.deepEqual(kinds(send('Stop')), ['stop']);
+});

@@ -104,6 +104,7 @@
   <p>Willson - Agents as a bot</p>
   <span id="status" role="status">Conectando</span>
   <select id="session" aria-label="Sessão"></select>
+  <button id="sound" type="button">Ativar som</button>
   <button id="pause" type="button">Pausar</button>
   <button id="clear" type="button">Limpar</button>
 </header>
@@ -123,7 +124,8 @@
 // Índice deste arquivo:
 //   1. Configuração        4. Cenário           7. Desenho da cena
 //   2. Skins e sprites     5. Bots              8. Painel lateral
-//   3. Mapa e caminhos     6. Sessões e eventos 9. Conexão e laço principal
+//   3. Mapa e caminhos     6. Sessões e eventos 9. Sons
+//                                              10. Conexão e laço principal
 //
 // Medidas em "pixels do mundo" (antes da ampliação), salvo indicação em contrário.
 
@@ -1424,7 +1426,11 @@ function applyEvent(event, live) {
         for (const other of world.bots.values()) if (!other.isMaestro) dismiss(other);
       }
       break;
-    default: // session_start, prompt, info
+    case 'partial_stop':
+      bot.openTools.clear();
+      if (live) say(world, bot, '⏳', event.summary);
+      break;
+    default: // session_start, prompt, report, info
       if (live) say(world, bot, '💬', event.summary);
   }
 
@@ -1813,7 +1819,7 @@ function drawBubbleBox({ x, y, w, h }, bot) {
 
 // ───────────────────────── 8. Painel lateral ─────────────────────────
 
-const ui = Object.fromEntries(['status', 'session', 'pause', 'clear', 'agents', 'log'].map((id) => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(['status', 'session', 'sound', 'pause', 'clear', 'agents', 'log'].map((id) => [id, document.getElementById(id)]));
 
 let chosenSession = '';   // '' = modo automático
 let followedSession = ''; // sessão mostrada no modo automático
@@ -1924,7 +1930,107 @@ ui.clear.addEventListener('click', () => {
   selectedBotId = null;
 });
 
-// ───────────────────────── 9. Conexão e laço principal ─────────────────────────
+// ───────────────────────── 9. Sons ─────────────────────────
+
+// Os sons são gerados pelo navegador (Web Audio), sem arquivos. Cada batida de metal é uma soma de
+// tons, e cada tom é [frequência em relação ao tom principal, volume, duração em segundos].
+const COIN_TONES = [[1, 1, 0.16], [1.47, 0.7, 0.12], [2.09, 0.5, 0.08], [2.56, 0.3, 0.05]];
+const BELL_TONES = [[1, 1, 1.5], [1.003, 0.5, 1.3], [2.01, 0.35, 0.7], [2.76, 0.4, 0.45], [5.4, 0.2, 0.12]];
+
+// Um tom que começa forte e some aos poucos. slideTo, se informado, é a frequência final.
+function playTone(audio, { at, frequency, volume, duration, slideTo = frequency }) {
+  const tone = audio.createOscillator();
+  const envelope = audio.createGain();
+  tone.frequency.setValueAtTime(frequency, at);
+  tone.frequency.exponentialRampToValueAtTime(slideTo, at + duration);
+  envelope.gain.setValueAtTime(0, at);
+  envelope.gain.linearRampToValueAtTime(volume, at + 0.002);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+  tone.connect(envelope).connect(audio.destination);
+  tone.start(at);
+  tone.stop(at + duration);
+}
+
+function strike(audio, at, frequency, tones, volume) {
+  for (const [ratio, level, duration] of tones) {
+    playTone(audio, { at, frequency: frequency * ratio, volume: volume * level, duration });
+  }
+}
+
+// Pedido recebido: duas moedas quicam pelo telefone público e caem no cofre.
+function playCoins(audio, start = audio.currentTime) {
+  for (const [delay, pitch] of [[0, 2900], [0.3, 3350]]) {
+    [0, 0.09, 0.16, 0.21].forEach((bounce, i) => {
+      strike(audio, start + delay + bounce, pitch * (1 + 0.04 * (i % 2)), COIN_TONES, 0.13 * 0.75 ** i);
+    });
+    playTone(audio, { at: start + delay + 0.27, frequency: 210, slideTo: 90, volume: 0.35, duration: 0.12 });
+  }
+}
+
+// Resposta concluída: um toque no sino de recepção.
+function playBell(audio, start = audio.currentTime) {
+  strike(audio, start, 2090, BELL_TONES, 0.16);
+}
+
+const SOUND_BY_KIND = { prompt: playCoins, stop: playBell };
+const SOUND_KEY = 'waaab-som';
+
+// A escolha fica guardada no navegador. Se ele bloquear isso, o som apenas começa ligado.
+function loadSoundChoice() {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== 'desligado';
+  } catch {
+    return true;
+  }
+}
+
+function saveSoundChoice() {
+  try {
+    localStorage.setItem(SOUND_KEY, soundOn ? 'ligado' : 'desligado');
+  } catch { /* vale só até a página fechar */ }
+}
+
+// O navegador só libera o áudio depois de um clique ou tecla na página. Até lá, ele fica "suspended".
+const audio = new AudioContext();
+let soundOn = loadSoundChoice();
+let unlocking = false; // o áudio pode demorar a ligar, como em um fone sem fio
+
+const isSoundReady = () => soundOn && audio.state === 'running';
+
+function renderSoundButton() {
+  ui.sound.textContent = isSoundReady() ? 'Desativar som' : 'Ativar som';
+}
+
+// Toca para todas as sessões ou, se uma foi escolhida no topo da página, só para ela.
+function playSoundOf(event) {
+  if (!isSoundReady() || event.agentId !== MAESTRO_ID) return;
+  if (worlds.has(chosenSession) && event.sessionId !== chosenSession) return;
+  SOUND_BY_KIND[event.kind]?.(audio);
+}
+
+ui.sound.addEventListener('click', async () => {
+  if (unlocking) return;
+  soundOn = !isSoundReady();
+  saveSoundChoice();
+  if (soundOn) {
+    unlocking = true;
+    await audio.resume();
+    unlocking = false;
+    playBell(audio); // amostra, para a pessoa ajustar o volume
+  }
+  renderSoundButton();
+});
+
+// Qualquer clique ou tecla libera o áudio. O botão de som cuida do próprio clique.
+for (const gesture of ['click', 'keydown']) {
+  document.addEventListener(gesture, ({ target }) => {
+    if (soundOn && target !== ui.sound) audio.resume();
+  });
+}
+audio.addEventListener('statechange', renderSoundButton);
+renderSoundButton();
+
+// ───────────────────────── 10. Conexão e laço principal ─────────────────────────
 
 let paused = false;
 const pendingEvents = []; // chegaram durante a pausa
@@ -1948,8 +2054,12 @@ function connect() {
   });
   source.onmessage = ({ data }) => {
     const event = JSON.parse(data);
-    if (paused) pendingEvents.push(event);
-    else applyEvent(event, true);
+    if (paused) {
+      pendingEvents.push(event);
+    } else {
+      applyEvent(event, true);
+      playSoundOf(event);
+    }
   };
 }
 
