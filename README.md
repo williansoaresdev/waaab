@@ -38,8 +38,8 @@ porta quando começam uma tarefa e vão embora quando terminam. Cada nome tem um
 | Geekone | Óculos e antena de mola |
 | Fink | Barbatana na cabeça e fones |
 
-Se dois bots com o mesmo visual aparecem juntos, o segundo ganha um número, como "Fred 2". Para trocar os nomes,
-edite `SKINS` e `MAESTRO_LOOK` em `public/index.html`.
+Os nomes só se repetem com mais de 10 sub-agentes ao mesmo tempo. Nesse caso, o repetido ganha um número, como
+"Fred 2". Para trocar os nomes, edite `SKINS` e `MAESTRO_LOOK` em `public/index.html`.
 
 As estações são:
 
@@ -60,9 +60,15 @@ possível escolher a sessão, pausar a animação e limpar a tela.
 - **Moedas caindo em um telefone público:** o Willson recebeu um novo pedido.
 - **Toque de sino de recepção:** a resposta foi concluída e nenhum sub-agente continua trabalhando.
 
-O navegador só libera o som depois de um clique ou tecla na página, e isso pode se repetir a cada vez que você
-a abre. Se o botão no topo mostrar **Ativar som**, clique nele: um toque de sino confirma que funcionou. Para
-silenciar, clique em **Desativar som**. A escolha fica guardada no navegador.
+O som já vem ativo. Para silenciar, clique em **Desativar som** no topo da página. A escolha fica guardada no
+navegador.
+
+Mesmo com o som ativo, o navegador pode bloquear o áudio até o primeiro clique ou tecla na página. Nesse caso, o
+botão mostra **Liberar som**. Para o Chrome não bloquear mais, faça isto uma vez:
+
+1. Com a página aberta, clique no ícone à esquerda do endereço e abra **Configurações do site**.
+2. Em **Som**, escolha **Permitir**.
+3. Recarregue a página. O botão deve mostrar **Desativar som** sem nenhum clique.
 
 Os sons valem para todas as sessões ou, se você escolher uma no topo da página, só para ela. Com a página
 pausada, nada toca, e os sons desse período não tocam depois.
@@ -221,7 +227,8 @@ node simulate.js
 ```
 
 O comando encena uma sessão fictícia de cerca de 45 segundos, com três sub-agentes. Ele não depende
-do Claude Code nem dos hooks. Com o som ativado, você ouve as moedas no início e o sino no fim.
+do Claude Code nem dos hooks. Se o botão no topo da página mostrar **Desativar som**, você ouve
+as moedas no início e o sino no fim.
 
 Se a simulação não aparecer, escolha a sessão `loja-exemplo` no seletor do topo da página.
 
@@ -233,7 +240,7 @@ Se a simulação não aparecer, escolha a sessão `loja-exemplo` no seletor do t
 | "a porta 4777 já está em uso" | O Waaab provavelmente já está ligado: acesse <http://localhost:4777>. Se outro programa usa a porta, veja [Trocar a porta](#trocar-a-porta). |
 | A página diz "Nenhum evento ainda" | Rode `node simulate.js`. Se a simulação aparecer, o problema está nos hooks: confira o caminho e abra uma nova sessão do Claude Code. |
 | Só aparece o Willson | É o normal enquanto o Claude Code não delega trabalho. Se ele delegou, confira se os eventos `SubagentStart` e `SubagentStop` foram instalados e qual sessão está selecionada no topo da página. |
-| Nenhum som toca | Clique em **Ativar som** no topo da página. Se o sino de confirmação não tocar, confira o volume do computador e se a aba está sem áudio. Se tocar, veja se a página está pausada ou se outra sessão está selecionada. |
+| Nenhum som toca | Clique no botão de som no topo da página até ouvir um sino de confirmação: um clique se ele mostrar **Ativar som** ou **Liberar som**, dois se mostrar **Desativar som**. Se o sino não tocar, confira o volume do computador e se a aba está sem áudio. Se tocar, veja se a página está pausada ou se outra sessão está selecionada. |
 | Eventos duplicados | Os hooks estão instalados em dois lugares, com entradas diferentes. Remova-os de um deles. |
 
 ### Trocar a porta
@@ -276,8 +283,8 @@ Em `public/index.html`, procure `const SKINS` e acrescente uma linha à lista:
 O comentário acima da lista traz as opções. Para criar uma peça nova, acrescente o desenho em
 `paintHead`, `paintAntenna` ou `paintAccessory`. As cores ficam em `PALETTES`.
 
-A skin de cada bot é sorteada a partir do identificador do agente. Por isso, mudar o tamanho de uma
-das listas redistribui as skins ou as cores.
+Cada novo bot recebe uma skin que ninguém em cena esteja usando, de preferência uma que ainda não
+apareceu na sessão. A cor é sorteada a partir do identificador do agente.
 
 ## Desenvolvimento
 

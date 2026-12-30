@@ -104,7 +104,7 @@
   <p>Willson - Agents as a bot</p>
   <span id="status" role="status">Conectando</span>
   <select id="session" aria-label="Sessão"></select>
-  <button id="sound" type="button">Ativar som</button>
+  <button id="sound" type="button">Desativar som</button>
   <button id="pause" type="button">Pausar</button>
   <button id="clear" type="button">Limpar</button>
 </header>
@@ -210,7 +210,7 @@ const GLYPHS = {
   gear:      ['..#.#..', '.#####.', '##...##', '.#...#.', '##...##', '.#####.', '..#.#..'],
 };
 
-// FNV-1a: o mesmo id sempre produz o mesmo número, e portanto o mesmo bot.
+// FNV-1a: o mesmo id sempre produz o mesmo número, usado para sortear a cor e a skin.
 function hash(text) {
   let value = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
@@ -219,15 +219,9 @@ function hash(text) {
   return value >>> 0;
 }
 
-function identityOf(agentId) {
-  if (agentId === MAESTRO_ID) return { name: MAESTRO_LOOK.skin.name, ...MAESTRO_LOOK };
-  const h = hash(agentId);
-  const skin = SKINS[h % SKINS.length];
-  return {
-    name: skin.name,
-    skin,
-    palette: PALETTES[(h >>> 8) % PALETTES.length],
-  };
+function lookOf(agentId, skin) {
+  if (agentId === MAESTRO_ID) return MAESTRO_LOOK;
+  return { skin, palette: PALETTES[(hash(agentId) >>> 8) % PALETTES.length] };
 }
 
 // ── Ferramentas de pintura ──
@@ -1198,13 +1192,15 @@ const STATE_LABELS = {
   done: 'concluído', sleeping: 'dormindo', leaving: 'saindo',
 };
 
-function createBot(agentId, agentType, ts) {
+function createBot(agentId, agentType, ts, skin) {
   const isMaestro = agentId === MAESTRO_ID;
   const pos = isMaestro ? { ...MAESTRO_POS } : tileCenter(DOOR);
+  const look = lookOf(agentId, skin);
   return {
     id: agentId,
     type: agentType,
-    ...identityOf(agentId),
+    name: look.skin.name,
+    ...look,
     isMaestro,
     task: '',
     pos,
@@ -1314,16 +1310,22 @@ function moveAlongPath(bot, dt) {
 // ───────────────────────── 6. Sessões e eventos ─────────────────────────
 
 const worlds = new Map(); // sessionId -> world
+
+// sessionId -> Map(agentId -> skin), inclusive dos agentes que já saíram. Fica fora de worlds para
+// os bots manterem o nome quando a página reconecta e refaz a cena.
+const skinsBySession = new Map();
 let clock = 0;            // segundos de animação; para quando a tela está pausada
 
 function createWorld(sessionId, ts) {
   const maestro = createBot(MAESTRO_ID, 'principal', ts);
+  if (!skinsBySession.has(sessionId)) skinsBySession.set(sessionId, new Map());
   return {
     id: sessionId,
     project: '',
     ended: false,
     lastTs: ts,
     bots: new Map([[MAESTRO_ID, maestro]]),
+    skins: skinsBySession.get(sessionId),
     bubbles: [],     // { botId, icon, text, bornAt }
     delegations: [], // { botId, bornAt, returning }
     log: [],
@@ -1333,7 +1335,8 @@ function createWorld(sessionId, ts) {
 function ensureBot(world, event) {
   let bot = world.bots.get(event.agentId);
   if (!bot || bot.leaving) {
-    bot = createBot(event.agentId, event.agentType, event.ts);
+    const skin = event.agentId === MAESTRO_ID ? null : chooseSkin(world, event.agentId);
+    bot = createBot(event.agentId, event.agentType, event.ts, skin);
     bot.name = uniqueName(world, bot);
     world.bots.set(bot.id, bot);
     goHome(world, bot);
@@ -1341,9 +1344,31 @@ function ensureBot(world, event) {
   return bot;
 }
 
-// Dois bots na mesma cena podem sortear a mesma skin: o segundo vira "Fred 2".
+function othersInScene(world, agentId) {
+  return [...world.bots.values()].filter((bot) => bot.id !== agentId && !bot.leaving);
+}
+
+// Escolhe uma skin (e o nome dela) que ninguém em cena esteja usando, de preferência uma que ainda
+// não apareceu na sessão. Só repete quando há mais bots do que skins. Quem volta mantém a sua.
+function chooseSkin(world, agentId) {
+  const inUse = new Set(othersInScene(world, agentId).map((bot) => bot.skin));
+  const free = SKINS.filter((skin) => !inUse.has(skin));
+  const options = free.length ? free : SKINS;
+
+  const previous = world.skins.get(agentId);
+  if (options.includes(previous)) return previous;
+
+  const timesUsed = (skin) => [...world.skins.values()].filter((used) => used === skin).length;
+  const fewest = Math.min(...options.map(timesUsed));
+  const leastUsed = options.filter((skin) => timesUsed(skin) === fewest);
+  const skin = leastUsed[hash(agentId) % leastUsed.length];
+  world.skins.set(agentId, skin);
+  return skin;
+}
+
+// Com mais bots do que skins, o segundo Fred vira "Fred 2".
 function uniqueName(world, bot) {
-  const taken = new Set([...world.bots.values()].filter((other) => other.id !== bot.id).map((other) => other.name));
+  const taken = new Set(othersInScene(world, bot.id).map((other) => other.name));
   let name = bot.name;
   for (let i = 2; taken.has(name); i++) name = `${bot.name} ${i}`;
   return name;
@@ -1365,6 +1390,12 @@ function applyEvent(event, live) {
 
   // Um agente desconhecido se despedindo não precisa entrar em cena só para sair.
   if (event.kind === 'agent_stop' && !world.bots.has(event.agentId)) return;
+
+  // Quem sumiu sem avisar libera o nome antes de um novo bot escolher o seu.
+  for (const other of world.bots.values()) {
+    const isSilent = !other.isMaestro && other.id !== event.agentId && event.ts - other.lastTs > LEAVE_AFTER;
+    if (isSilent) dismiss(other);
+  }
 
   const maestro = world.bots.get(MAESTRO_ID);
   const bot = ensureBot(world, event);
@@ -1870,7 +1901,7 @@ function renderSessions() {
 
 function renderAgents(world) {
   const bots = world ? [...world.bots.values()] : [];
-  const signature = JSON.stringify([world?.id, selectedBotId, bots.map((bot) => [bot.id, stateOf(bot), bot.task])]);
+  const signature = JSON.stringify([world?.id, selectedBotId, bots.map((bot) => [bot.id, bot.name, stateOf(bot), bot.task])]);
   renderIfChanged(ui.agents, signature, () => bots.map((bot) => {
     const state = STATE_LABELS[stateOf(bot)];
     const portrait = el('canvas', { width: SPRITE_W, height: 25 }); // só a cabeça
@@ -1990,7 +2021,8 @@ function saveSoundChoice() {
   } catch { /* vale só até a página fechar */ }
 }
 
-// O navegador só libera o áudio depois de um clique ou tecla na página. Até lá, ele fica "suspended".
+// O som começa ligado, mas o navegador pode bloquear o áudio ("suspended") até um clique ou tecla na
+// página. Para evitar isso, a pessoa permite o som deste site no navegador (veja o README).
 const audio = new AudioContext();
 let soundOn = loadSoundChoice();
 let unlocking = false; // o áudio pode demorar a ligar, como em um fone sem fio
@@ -1998,7 +2030,8 @@ let unlocking = false; // o áudio pode demorar a ligar, como em um fone sem fio
 const isSoundReady = () => soundOn && audio.state === 'running';
 
 function renderSoundButton() {
-  ui.sound.textContent = isSoundReady() ? 'Desativar som' : 'Ativar som';
+  if (!soundOn) ui.sound.textContent = 'Ativar som';
+  else ui.sound.textContent = isSoundReady() ? 'Desativar som' : 'Liberar som';
 }
 
 // Toca para todas as sessões ou, se uma foi escolhida no topo da página, só para ela.
